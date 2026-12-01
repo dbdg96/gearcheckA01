@@ -390,6 +390,38 @@
       color: #451a03;
     }
 
+    /* Pill-Leisten für Taschen-Zuordnung & Filter */
+    .pill-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      margin-bottom: 12px;
+      scrollbar-width: none;
+    }
+    .pill-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .pill-btn {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 99px;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .pill-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
     /* Checklisten-Einträge */
     .gear-item {
       display: flex;
@@ -685,9 +717,13 @@
           <button id="tab-locked-return" class="phase-tab-btn" onclick="setLockedView('return')">Rückcheck</button>
         </div>
 
+        <!-- Aktive Taschen-Leiste & Filter-Leiste -->
+        <div id="bag-bar-wrapper" style="display:none;"></div>
+        <div id="checklist-filter-bar" class="row" style="justify-content:space-between; margin-bottom:10px;"></div>
+
         <div id="shoot-checklist"></div>
 
-        <!-- Miet- / Zusatzequipment im Packmodus -->
+        <!-- Einheitliche Eingabekarte für Miet-Equipment im Packmodus -->
         <div id="spontaneous-rental-box" style="margin-top:16px; display:none;"></div>
 
         <div id="pack-finish-wrapper" style="margin-top:20px;">
@@ -712,7 +748,7 @@
         </div>
         <div id="selector-list"></div>
 
-        <!-- Miet- / Zusatzequipment im Vorgeplant-Modus -->
+        <!-- Einheitliche Eingabekarte für Miet-Equipment im Vorgeplant-Modus -->
         <div id="planned-rental-box" style="margin-top:18px;"></div>
       </div>
     </section>
@@ -749,19 +785,8 @@
 
     <!-- ANSICHT 3: MEINE TECHNIK -->
     <section id="view-gear" class="view">
-      <div class="card">
-        <h2>Neue Technik registrieren</h2>
-        <input type="text" id="new-gear-name" placeholder="z. B. Blackmagic Pocket 6K" />
-        <div class="row" style="margin-bottom:10px; align-items:flex-start;">
-          <div id="dd-new-gear-cat" style="flex:1;"></div>
-          <div class="qty-control" style="height:43px;" title="Anzahl im Bestand">
-            <button type="button" class="qty-btn" style="height:41px;" onclick="changeNewGearQty(-1)">−</button>
-            <span id="new-gear-qty" class="qty-val">1</span>
-            <button type="button" class="qty-btn" style="height:41px;" onclick="changeNewGearQty(1)">+</button>
-          </div>
-        </div>
-        <button class="btn btn-primary" onclick="addGear()">+ Hinzufügen</button>
-      </div>
+      <!-- Einheitliche Eingabekarte für Stamm-Inventar -->
+      <div id="inventory-input-box"></div>
 
       <div id="inventory-list"></div>
 
@@ -841,21 +866,39 @@
     }
 
     const STORAGE_KEY = 'gearcheck_data_v1';
-    const CATEGORIES = ['Kamera & Rigs', 'Objektive & Filter', 'Akkus & Strom', 'Speicher & Daten', 'Ton', 'Licht & Stative', 'Kabel & Kleinkram'];
+    const BAG_CATEGORY = 'Taschen & Koffer';
+    const CATEGORIES = [
+      'Kamera & Rigs',
+      'Objektive & Filter',
+      'Akkus & Strom',
+      'Speicher & Daten',
+      'Ton',
+      'Licht & Stative',
+      'Kabel & Kleinkram',
+      BAG_CATEGORY
+    ];
+
     let state = loadState();
 
-    // UI-Status
-    let newGearQty = 1;
-    let newGearCat = CATEGORIES[0];
-    let rentalName = '';
-    let rentalCat = CATEGORIES[0];
-    let rentalQty = 1;
+    // Zentrale Formular-States für die einheitliche Eingabekarte
+    const inputForms = {
+      inventory: { name: '', category: CATEGORIES[0], qty: 1 },
+      rentalPack: { name: '', category: CATEGORIES[0], qty: 1 },
+      rentalPlan: { name: '', category: CATEGORIES[0], qty: 1 }
+    };
 
+    // UI-Status
     let selectedWorkflow = 'planned';
     let selectedTemplateId = '';
     let openDropdownId = null;
     let archiveExpanded = false;
 
+    // Checklisten-Filter & Aktive Tasche
+    let onlyOpenFilter = false;
+    let activeBagId = '';
+    let returnBagFilter = '';
+
+    // Inventar-Status
     let expandedGearId = null;
     let editingGearId = null;
     let editGearCatValue = CATEGORIES[0];
@@ -938,7 +981,7 @@
       renderAll();
     }
 
-    // --- UNIVERSELLE IN-APP DROPDOWN KOMPONENTE ---
+    // --- ZENTRALE UI-KOMPONENTEN (DRY) ---
     document.addEventListener('click', (e) => {
       if (openDropdownId && !e.target.closest('.custom-select')) {
         openDropdownId = null;
@@ -1013,26 +1056,57 @@
       container.appendChild(wrap);
     }
 
-    // --- MIET- / ZUSATZEQUIPMENT PRO DREH ---
-    function renderRentalForm(container, autoPack) {
+    function createQtyControl(value, onMinus, onPlus, valId) {
+      const wrap = document.createElement('div');
+      wrap.className = 'qty-control';
+      wrap.onclick = (e) => e.stopPropagation();
+
+      const minusBtn = document.createElement('button');
+      minusBtn.type = 'button';
+      minusBtn.className = 'qty-btn';
+      minusBtn.textContent = '−';
+      minusBtn.onclick = onMinus;
+
+      const valSpan = document.createElement('span');
+      valSpan.className = 'qty-val';
+      if (valId) valSpan.id = valId;
+      valSpan.textContent = value;
+
+      const plusBtn = document.createElement('button');
+      plusBtn.type = 'button';
+      plusBtn.className = 'qty-btn';
+      plusBtn.textContent = '+';
+      plusBtn.onclick = onPlus;
+
+      wrap.appendChild(minusBtn);
+      wrap.appendChild(valSpan);
+      wrap.appendChild(plusBtn);
+      return wrap;
+    }
+
+    // EINE gemeinsame Eingabekarte für: Meine Technik, Packmodus (Miete) & Vorgeplant (Miete)
+    function renderGearInputCard(container, { formKey, title, placeholder, embedded = false, onSubmit }) {
       if (!container) return;
       container.innerHTML = '';
 
-      const box = document.createElement('div');
-      box.className = 'card';
-      box.style.marginBottom = '0';
-      box.style.background = '#162032';
+      const fState = inputForms[formKey];
+      const card = document.createElement('div');
+      card.className = 'card';
+      if (embedded) {
+        card.style.marginBottom = '0';
+        card.style.background = '#162032';
+      }
 
-      const title = document.createElement('h2');
-      title.textContent = 'Miet- / Zusatzequipment hinzufügen';
-      box.appendChild(title);
+      const h2 = document.createElement('h2');
+      h2.textContent = title;
+      card.appendChild(h2);
 
       const nameInput = document.createElement('input');
       nameInput.type = 'text';
-      nameInput.placeholder = 'z. B. Sony FX6 (Miete)';
-      nameInput.value = rentalName;
-      nameInput.oninput = (e) => { rentalName = e.target.value; };
-      box.appendChild(nameInput);
+      nameInput.placeholder = placeholder;
+      nameInput.value = fState.name;
+      nameInput.oninput = (e) => { fState.name = e.target.value; };
+      card.appendChild(nameInput);
 
       const row = document.createElement('div');
       row.className = 'row';
@@ -1042,97 +1116,147 @@
       const ddWrap = document.createElement('div');
       ddWrap.style.flex = '1';
       renderDropdown(ddWrap, {
-        id: autoPack ? 'dd-rental-cat-pack' : 'dd-rental-cat-plan',
+        id: 'dd-input-' + formKey,
         options: CATEGORIES.map(c => ({ value: c, label: c })),
-        selectedValue: rentalCat,
+        selectedValue: fState.category,
         marginBottom: '0',
         onSelect: (val) => {
-          rentalCat = val;
-          renderRentalForm(container, autoPack);
+          fState.category = val;
+          renderGearInputCard(container, { formKey, title, placeholder, embedded, onSubmit });
         }
       });
 
+      const qtyValId = 'qty-input-' + formKey;
       const qtyCtrl = createQtyControl(
-        rentalQty,
+        fState.qty,
         () => {
-          rentalQty = Math.max(1, rentalQty - 1);
-          const v = document.getElementById('rental-qty-val');
-          if (v) v.textContent = rentalQty;
+          fState.qty = Math.max(1, fState.qty - 1);
+          const el = document.getElementById(qtyValId);
+          if (el) el.textContent = fState.qty;
         },
         () => {
-          rentalQty = rentalQty + 1;
-          const v = document.getElementById('rental-qty-val');
-          if (v) v.textContent = rentalQty;
+          fState.qty = fState.qty + 1;
+          const el = document.getElementById(qtyValId);
+          if (el) el.textContent = fState.qty;
         },
-        'rental-qty-val'
+        qtyValId
       );
       qtyCtrl.style.height = '43px';
       qtyCtrl.querySelectorAll('.qty-btn').forEach(b => { b.style.height = '41px'; });
 
       row.appendChild(ddWrap);
       row.appendChild(qtyCtrl);
-      box.appendChild(row);
+      card.appendChild(row);
 
-      const addBtn = document.createElement('button');
-      addBtn.type = 'button';
-      addBtn.className = 'btn btn-primary';
-      addBtn.textContent = '+ Hinzufügen';
-      addBtn.onclick = () => addRentalItemToShoot(autoPack);
-      box.appendChild(addBtn);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-primary';
+      btn.textContent = '+ Hinzufügen';
+      btn.onclick = () => {
+        const cleanName = fState.name.trim();
+        if (!cleanName) return;
+        onSubmit({ name: cleanName, category: fState.category, quantity: fState.qty });
+        fState.name = '';
+        fState.qty = 1;
+        saveState();
+      };
+      card.appendChild(btn);
 
-      container.appendChild(box);
+      container.appendChild(card);
     }
 
-    function addRentalItemToShoot(autoPack) {
-      const shoot = getActiveShoot();
-      const name = rentalName.trim();
-      if (!shoot || !name) return;
+    // EINE gemeinsame Zeilen-Komponente für Checklisten & Auswahl-Ansicht
+    function renderGearRow({
+      name,
+      checked,
+      variant = 'pack',
+      readonly = false,
+      subText = '',
+      badges = [],
+      showQty = false,
+      qtyValue = 1,
+      onMinus = null,
+      onPlus = null,
+      onDelete = null,
+      onToggle = null
+    }) {
+      const row = document.createElement('div');
+      row.className = 'gear-item'
+        + (checked ? (variant === 'return' ? ' checked-return' : ' checked-pack') : '')
+        + (readonly ? ' readonly' : '');
+      if (!readonly && onToggle) {
+        row.onclick = onToggle;
+      }
 
-      shoot.items.push({
-        gearId: 'rent_' + Date.now(),
-        isRental: true,
-        name: name,
-        category: rentalCat,
-        quantity: rentalQty,
-        packed: Boolean(autoPack),
-        returned: false
+      const left = document.createElement('div');
+      left.className = 'gear-left';
+
+      const box = document.createElement('div');
+      box.className = 'checkbox';
+      box.textContent = checked ? '✓' : '';
+
+      const textWrap = document.createElement('div');
+      const titleRow = document.createElement('div');
+      titleRow.className = 'row';
+      titleRow.style.flexWrap = 'wrap';
+      titleRow.style.gap = '6px';
+
+      const label = document.createElement('div');
+      label.className = 'gear-name';
+      if (variant === 'select') label.style.textDecoration = 'none';
+      label.textContent = name;
+      titleRow.appendChild(label);
+
+      badges.forEach(b => {
+        const span = document.createElement('span');
+        span.className = 'badge' + (b.accent ? ' badge-accent' : '');
+        span.textContent = b.text;
+        titleRow.appendChild(span);
       });
 
-      rentalName = '';
-      rentalQty = 1;
-      saveState();
-      if (document.getElementById('gear-selector-card').style.display === 'block') {
-        renderSelectorList();
+      textWrap.appendChild(titleRow);
+
+      if (subText) {
+        const sub = document.createElement('div');
+        sub.className = 'gear-sub';
+        sub.textContent = subText;
+        textWrap.appendChild(sub);
       }
-    }
 
-    function removeRentalItemFromShoot(itemId, event) {
-      if (event) event.stopPropagation();
-      const shoot = getActiveShoot();
-      if (!shoot) return;
-      shoot.items = shoot.items.filter(i => i.gearId !== itemId);
-      saveState();
-      if (document.getElementById('gear-selector-card').style.display === 'block') {
-        renderSelectorList();
+      left.appendChild(box);
+      left.appendChild(textWrap);
+      row.appendChild(left);
+
+      const rightCtrl = document.createElement('div');
+      rightCtrl.className = 'row';
+
+      if (showQty && onMinus && onPlus) {
+        rightCtrl.appendChild(createQtyControl(qtyValue, onMinus, onPlus));
       }
+
+      if (onDelete) {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn btn-danger btn-sm';
+        delBtn.textContent = '✕';
+        delBtn.onclick = onDelete;
+        rightCtrl.appendChild(delBtn);
+      }
+
+      if (rightCtrl.children.length > 0) {
+        row.appendChild(rightCtrl);
+      }
+
+      return row;
     }
 
-    // --- TECHNIK & BESTANDSFUNKTIONEN ---
-    function changeNewGearQty(delta) {
-      newGearQty = Math.max(1, newGearQty + delta);
-      document.getElementById('new-gear-qty').textContent = newGearQty;
-    }
-
-    function addGear() {
-      const nameInput = document.getElementById('new-gear-name');
-      const name = nameInput.value.trim();
-      if (!name) return;
-
+    // --- TECHNIK & MIET-AKTIONEN ---
+    function addInventoryGear({ name, category, quantity }) {
       const newGear = {
         id: 'g_' + Date.now(),
-        name: name,
-        category: newGearCat,
-        quantity: newGearQty,
+        name,
+        category,
+        quantity,
         dependencies: []
       };
       state.gear.push(newGear);
@@ -1142,11 +1266,43 @@
           s.items.push({ gearId: newGear.id, quantity: 1, packed: false, returned: false });
         }
       });
+    }
 
-      nameInput.value = '';
-      newGearQty = 1;
-      document.getElementById('new-gear-qty').textContent = '1';
+    function addRentalItemToShoot({ name, category, quantity }, autoPack) {
+      const shoot = getActiveShoot();
+      if (!shoot) return;
+
+      const newId = 'rent_' + Date.now();
+      const shouldPack = Boolean(autoPack);
+      const assignedBag = (shouldPack && category !== BAG_CATEGORY && activeBagId) ? activeBagId : null;
+
+      shoot.items.push({
+        gearId: newId,
+        isRental: true,
+        name,
+        category,
+        quantity,
+        packed: shouldPack,
+        returned: false,
+        bagId: assignedBag
+      });
+
+      if (shouldPack && category === BAG_CATEGORY) {
+        activeBagId = newId;
+      }
+    }
+
+    function removeRentalItemFromShoot(itemId, event) {
+      if (event) event.stopPropagation();
+      const shoot = getActiveShoot();
+      if (!shoot) return;
+      shoot.items = shoot.items.filter(i => i.gearId !== itemId);
+      if (activeBagId === itemId) activeBagId = '';
+      if (returnBagFilter === itemId) returnBagFilter = '';
       saveState();
+      if (document.getElementById('gear-selector-card').style.display === 'block') {
+        renderSelectorList();
+      }
     }
 
     function updateGearStock(gearId, delta) {
@@ -1184,6 +1340,9 @@
       });
       state.shoots.forEach(s => {
         s.items = s.items.filter(i => i.gearId !== gearId);
+        s.items.forEach(i => {
+          if (i.bagId === gearId) i.bagId = null;
+        });
       });
       state.templates.forEach(t => {
         t.items = t.items.filter(i => i.gearId !== gearId);
@@ -1324,7 +1483,7 @@
       saveState();
     }
 
-    // --- DREH & PACK-LOCK FUNKTIONEN ---
+    // --- DREH, DUPLIZIEREN & PACK-LOCK ---
     function createShoot() {
       const nameInput = document.getElementById('new-shoot-name');
       const dateInput = document.getElementById('new-shoot-date');
@@ -1368,6 +1527,9 @@
 
       state.shoots.unshift(newShoot);
       state.activeShootId = newShoot.id;
+      activeBagId = '';
+      returnBagFilter = '';
+      onlyOpenFilter = false;
       nameInput.value = '';
       saveState();
       switchTab('shoot');
@@ -1376,11 +1538,58 @@
       }
     }
 
+    function duplicateShoot(shootId, event) {
+      if (event) event.stopPropagation();
+      const orig = state.shoots.find(s => s.id === shootId);
+      if (!orig) return;
+
+      const today = new Date().toISOString().split('T')[0];
+      const clonedItems = orig.items
+        .filter(i => i.isRental || state.gear.some(g => g.id === i.gearId))
+        .map(i => {
+          const base = {
+            gearId: i.isRental ? ('rent_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)) : i.gearId,
+            quantity: i.quantity || 1,
+            packed: false,
+            returned: false,
+            bagId: i.bagId || null
+          };
+          if (i.isRental) {
+            base.isRental = true;
+            base.name = i.name;
+            base.category = i.category;
+          }
+          return base;
+        });
+
+      const copy = {
+        id: 's_' + Date.now(),
+        name: orig.name + ' (Kopie)',
+        date: today,
+        packType: orig.packType,
+        packLocked: false,
+        mode: 'pack',
+        archived: false,
+        items: clonedItems
+      };
+
+      state.shoots.unshift(copy);
+      state.activeShootId = copy.id;
+      activeBagId = '';
+      returnBagFilter = '';
+      onlyOpenFilter = false;
+      saveState();
+      switchTab('shoot');
+    }
+
     function selectShoot(shootId) {
       const shoot = state.shoots.find(s => s.id === shootId);
       if (shoot) {
         shoot.archived = false;
         state.activeShootId = shootId;
+        activeBagId = '';
+        returnBagFilter = '';
+        onlyOpenFilter = false;
         saveState();
         switchTab('shoot');
       }
@@ -1417,6 +1626,7 @@
 
       shoot.packLocked = true;
       shoot.mode = 'return';
+      returnBagFilter = '';
       saveState();
     }
 
@@ -1563,12 +1773,14 @@
           if (existing) {
             existing.packed = true;
             existing.quantity = entry.chosenQty;
+            if (activeBagId) existing.bagId = activeBagId;
           } else {
             shoot.items.push({
               gearId: entry.gearId,
               quantity: entry.chosenQty,
               packed: true,
-              returned: false
+              returned: false,
+              bagId: activeBagId || null
             });
           }
         }
@@ -1578,6 +1790,7 @@
       packVerifyList = [];
       shoot.packLocked = true;
       shoot.mode = 'return';
+      returnBagFilter = '';
       saveState();
     }
 
@@ -1631,6 +1844,34 @@
         .filter(s => s.archived)
         .slice()
         .sort((a, b) => (b.date || '0000-01-01').localeCompare(a.date || '0000-01-01'));
+    }
+
+    function getBagsForShoot(shoot) {
+      if (!shoot) return [];
+      const bags = [];
+      shoot.items.forEach(item => {
+        if (shoot.packType === 'spontaneous' && !item.packed) return;
+        if (item.isRental) {
+          if (item.category === BAG_CATEGORY) {
+            bags.push({ id: item.gearId, name: item.name });
+          }
+        } else {
+          const g = state.gear.find(x => x.id === item.gearId);
+          if (g && g.category === BAG_CATEGORY) {
+            bags.push({ id: g.id, name: g.name });
+          }
+        }
+      });
+      return bags;
+    }
+
+    function resolveBagName(shoot, bagId) {
+      if (!bagId || !shoot) return '';
+      const item = shoot.items.find(i => i.gearId === bagId);
+      if (!item) return '';
+      if (item.isRental) return item.name;
+      const g = state.gear.find(x => x.id === item.gearId);
+      return g ? g.name : '';
     }
 
     function checkPlannedDependenciesForGear(gearId, parentQty) {
@@ -1713,10 +1954,18 @@
       const item = shoot.items.find(i => i.gearId === gearId);
       if (!item) return;
 
+      const itemCat = item.isRental
+        ? item.category
+        : (state.gear.find(g => g.id === item.gearId)?.category || '');
+
       if (shoot.mode === 'pack') {
         item.packed = !item.packed;
         if (!item.packed) {
           item.returned = false;
+          item.bagId = null;
+          if (activeBagId === gearId) activeBagId = '';
+        } else if (itemCat !== BAG_CATEGORY) {
+          item.bagId = activeBagId || null;
         }
       } else {
         item.returned = !item.returned;
@@ -1771,6 +2020,7 @@
       const idx = shoot.items.findIndex(i => !i.isRental && i.gearId === gearId);
       if (idx > -1) {
         shoot.items.splice(idx, 1);
+        if (activeBagId === gearId) activeBagId = '';
         saveState();
         renderSelectorList();
       } else {
@@ -1835,11 +2085,92 @@
         document.getElementById('tab-locked-return').className = 'phase-tab-btn' + (!isPackView ? ' active-return' : '');
       }
 
-      // Miet-Eingabe im Packmodus unten anzeigen (solange nicht gesperrt)
+      // Aktive Taschen-Leiste (beim Packen) oder Taschen-Filter (im Rückcheck)
+      const bagWrap = document.getElementById('bag-bar-wrapper');
+      const bags = getBagsForShoot(shoot);
+      if (activeBagId && !bags.some(b => b.id === activeBagId)) activeBagId = '';
+      if (returnBagFilter && !bags.some(b => b.id === returnBagFilter)) returnBagFilter = '';
+
+      if (bags.length > 0 && (!isLocked || !isPackView)) {
+        bagWrap.style.display = 'block';
+        bagWrap.innerHTML = '';
+
+        const lbl = document.createElement('div');
+        lbl.style.fontSize = '0.76rem';
+        lbl.style.color = 'var(--muted)';
+        lbl.style.marginBottom = '6px';
+        lbl.textContent = isPackView ? 'Aktive Tasche beim Abhaken:' : 'Nach Tasche filtern:';
+        bagWrap.appendChild(lbl);
+
+        const bar = document.createElement('div');
+        bar.className = 'pill-bar';
+
+        const defaultPill = document.createElement('button');
+        defaultPill.type = 'button';
+        const isDefaultActive = isPackView ? (activeBagId === '') : (returnBagFilter === '');
+        defaultPill.className = 'pill-btn' + (isDefaultActive ? ' active' : '');
+        defaultPill.textContent = isPackView ? 'Keine' : 'Alle Taschen';
+        defaultPill.onclick = () => {
+          if (isPackView) activeBagId = '';
+          else returnBagFilter = '';
+          renderActiveShoot();
+        };
+        bar.appendChild(defaultPill);
+
+        bags.forEach(b => {
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          const isAct = isPackView ? (activeBagId === b.id) : (returnBagFilter === b.id);
+          pill.className = 'pill-btn' + (isAct ? ' active' : '');
+          pill.textContent = b.name;
+          pill.onclick = () => {
+            if (isPackView) activeBagId = b.id;
+            else returnBagFilter = b.id;
+            renderActiveShoot();
+          };
+          bar.appendChild(pill);
+        });
+
+        bagWrap.appendChild(bar);
+      } else {
+        bagWrap.style.display = 'none';
+      }
+
+      // Filter-Leiste: Alle / Nur offene
+      const filterBar = document.getElementById('checklist-filter-bar');
+      filterBar.innerHTML = '';
+      if (!isLocked || !isPackView) {
+        const pillGroup = document.createElement('div');
+        pillGroup.className = 'row';
+
+        const allBtn = document.createElement('button');
+        allBtn.type = 'button';
+        allBtn.className = 'pill-btn' + (!onlyOpenFilter ? ' active' : '');
+        allBtn.textContent = 'Alle';
+        allBtn.onclick = () => { onlyOpenFilter = false; renderActiveShoot(); };
+
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'pill-btn' + (onlyOpenFilter ? ' active' : '');
+        openBtn.textContent = 'Nur offene';
+        openBtn.onclick = () => { onlyOpenFilter = true; renderActiveShoot(); };
+
+        pillGroup.appendChild(allBtn);
+        pillGroup.appendChild(openBtn);
+        filterBar.appendChild(pillGroup);
+      }
+
+      // Einheitliche Eingabekarte für Miet-Equipment im Packmodus
       const spontRentalBox = document.getElementById('spontaneous-rental-box');
       if (isSpontaneous && !isLocked) {
         spontRentalBox.style.display = 'block';
-        renderRentalForm(spontRentalBox, true);
+        renderGearInputCard(spontRentalBox, {
+          formKey: 'rentalPack',
+          title: 'Miet- / Zusatzequipment hinzufügen',
+          placeholder: 'z. B. Sony FX6 (Miete)',
+          embedded: true,
+          onSubmit: (data) => addRentalItemToShoot(data, true)
+        });
       } else {
         spontRentalBox.style.display = 'none';
       }
@@ -1891,7 +2222,8 @@
             selectedQty: item.quantity || 1,
             stockQty: null,
             packed: item.packed,
-            returned: item.returned
+            returned: item.returned,
+            bagId: item.bagId || null
           };
         }
         const g = state.gear.find(x => x.id === item.gearId);
@@ -1901,9 +2233,23 @@
           selectedQty: item.quantity || 1,
           stockQty: g.quantity || 1,
           packed: item.packed,
-          returned: item.returned
+          returned: item.returned,
+          bagId: item.bagId || null
         } : null;
-      }).filter(Boolean);
+      }).filter(Boolean).filter(item => {
+        const isChecked = isPackView ? item.packed : item.returned;
+        if (onlyOpenFilter && (!isLocked || !isPackView) && isChecked) return false;
+        if (!isPackView && returnBagFilter && item.bagId !== returnBagFilter && item.id !== returnBagFilter) return false;
+        return true;
+      });
+
+      if (enriched.length === 0) {
+        const msg = document.createElement('div');
+        msg.className = 'empty-state card';
+        msg.textContent = 'Keine offenen Teile für diesen Filter.';
+        listEl.appendChild(msg);
+        return;
+      }
 
       const grouped = groupByCategory(enriched);
       Object.keys(grouped).forEach(cat => {
@@ -1914,77 +2260,32 @@
         grouped[cat].forEach(item => {
           const checked = isPackView ? item.packed : item.returned;
           const isReadOnly = isLocked && isPackView;
+          const badges = [];
 
-          const row = document.createElement('div');
-          row.className = 'gear-item'
-            + (checked ? (isPackView ? ' checked-pack' : ' checked-return') : '')
-            + (isReadOnly ? ' readonly' : '');
-          if (!isReadOnly) {
-            row.onclick = () => toggleCheckItem(item.id);
-          }
+          if (item.isRental) badges.push({ text: 'Miete', accent: true });
+          const bagName = resolveBagName(shoot, item.bagId);
+          if (bagName) badges.push({ text: bagName, accent: false });
 
-          const left = document.createElement('div');
-          left.className = 'gear-left';
+          const subText = (isSpontaneous && isPackView && !isLocked && !item.isRental && item.stockQty > 1)
+            ? `Bestand: ${item.stockQty}`
+            : '';
 
-          const box = document.createElement('div');
-          box.className = 'checkbox';
-          box.textContent = checked ? '✓' : '';
+          const showQty = isSpontaneous && isPackView && !isLocked && item.packed && (item.isRental || item.stockQty > 1);
 
-          const textWrap = document.createElement('div');
-          const titleRow = document.createElement('div');
-          titleRow.className = 'row';
-          titleRow.style.flexWrap = 'wrap';
-
-          const label = document.createElement('div');
-          label.className = 'gear-name';
-          label.textContent = (item.selectedQty > 1 ? `${item.selectedQty}× ` : '') + item.name;
-          titleRow.appendChild(label);
-
-          if (item.isRental) {
-            const rentBadge = document.createElement('span');
-            rentBadge.className = 'badge badge-accent';
-            rentBadge.textContent = 'Miete';
-            titleRow.appendChild(rentBadge);
-          }
-
-          textWrap.appendChild(titleRow);
-
-          if (isSpontaneous && isPackView && !isLocked && !item.isRental && item.stockQty > 1) {
-            const sub = document.createElement('div');
-            sub.className = 'gear-sub';
-            sub.textContent = `Bestand: ${item.stockQty}`;
-            textWrap.appendChild(sub);
-          }
-
-          left.appendChild(box);
-          left.appendChild(textWrap);
-          row.appendChild(left);
-
-          const rightCtrl = document.createElement('div');
-          rightCtrl.className = 'row';
-
-          if (isSpontaneous && isPackView && !isLocked && item.packed && (item.isRental || item.stockQty > 1)) {
-            rightCtrl.appendChild(createQtyControl(
-              item.selectedQty,
-              (e) => changeShootItemQty(item.id, -1, e),
-              (e) => changeShootItemQty(item.id, 1, e)
-            ));
-          }
-
-          if (item.isRental && !isLocked) {
-            const delRent = document.createElement('button');
-            delRent.type = 'button';
-            delRent.className = 'btn btn-danger btn-sm';
-            delRent.textContent = '✕';
-            delRent.onclick = (e) => removeRentalItemFromShoot(item.id, e);
-            rightCtrl.appendChild(delRent);
-          }
-
-          if (rightCtrl.children.length > 0) {
-            row.appendChild(rightCtrl);
-          }
-
-          listEl.appendChild(row);
+          listEl.appendChild(renderGearRow({
+            name: (item.selectedQty > 1 ? `${item.selectedQty}× ` : '') + item.name,
+            checked,
+            variant: isPackView ? 'pack' : 'return',
+            readonly: isReadOnly,
+            subText,
+            badges,
+            showQty,
+            qtyValue: item.selectedQty,
+            onMinus: (e) => changeShootItemQty(item.id, -1, e),
+            onPlus: (e) => changeShootItemQty(item.id, 1, e),
+            onDelete: (item.isRental && !isLocked) ? (e) => removeRentalItemFromShoot(item.id, e) : null,
+            onToggle: () => toggleCheckItem(item.id)
+          }));
         });
       });
     }
@@ -2021,101 +2322,49 @@
           const selectedQty = ownSelectedMap.get(g.id) || 1;
           const stockQty = g.quantity || 1;
 
-          const row = document.createElement('div');
-          row.className = 'gear-item' + (isSelected ? ' checked-pack' : '');
-          row.onclick = () => toggleGearInShoot(g.id);
-
-          const left = document.createElement('div');
-          left.className = 'gear-left';
-
-          const box = document.createElement('div');
-          box.className = 'checkbox';
-          box.textContent = isSelected ? '✓' : '';
-
-          const textWrap = document.createElement('div');
-          const label = document.createElement('div');
-          label.className = 'gear-name';
-          label.style.textDecoration = 'none';
-          label.textContent = g.name;
-          textWrap.appendChild(label);
-
-          if (stockQty > 1) {
-            const sub = document.createElement('div');
-            sub.className = 'gear-sub';
-            sub.textContent = `Max. ${stockQty}`;
-            textWrap.appendChild(sub);
-          }
-
-          left.appendChild(box);
-          left.appendChild(textWrap);
-          row.appendChild(left);
-
-          if (isSelected && stockQty > 1) {
-            row.appendChild(createQtyControl(
-              selectedQty,
-              (e) => changeShootItemQty(g.id, -1, e),
-              (e) => changeShootItemQty(g.id, 1, e)
-            ));
-          }
-
-          container.appendChild(row);
+          container.appendChild(renderGearRow({
+            name: g.name,
+            checked: isSelected,
+            variant: 'select',
+            subText: stockQty > 1 ? `Max. ${stockQty}` : '',
+            showQty: isSelected && stockQty > 1,
+            qtyValue: selectedQty,
+            onMinus: (e) => changeShootItemQty(g.id, -1, e),
+            onPlus: (e) => changeShootItemQty(g.id, 1, e),
+            onToggle: () => toggleGearInShoot(g.id)
+          }));
         });
       });
 
-      // Bereits angelegtes Miet-Equipment in der Auswahlübersicht zeigen
       if (rentalItems.length > 0) {
         const h3 = document.createElement('h3');
         h3.textContent = 'Miet- / Zusatzequipment';
         container.appendChild(h3);
 
         rentalItems.forEach(r => {
-          const row = document.createElement('div');
-          row.className = 'gear-item checked-pack readonly';
-
-          const left = document.createElement('div');
-          left.className = 'gear-left';
-
-          const box = document.createElement('div');
-          box.className = 'checkbox';
-          box.textContent = '✓';
-
-          const textWrap = document.createElement('div');
-          const label = document.createElement('div');
-          label.className = 'gear-name';
-          label.style.textDecoration = 'none';
-          label.textContent = r.name;
-
-          const sub = document.createElement('div');
-          sub.className = 'gear-sub';
-          sub.textContent = `${r.category} • Miete`;
-
-          textWrap.appendChild(label);
-          textWrap.appendChild(sub);
-          left.appendChild(box);
-          left.appendChild(textWrap);
-          row.appendChild(left);
-
-          const rightCtrl = document.createElement('div');
-          rightCtrl.className = 'row';
-          rightCtrl.appendChild(createQtyControl(
-            r.quantity || 1,
-            (e) => changeShootItemQty(r.gearId, -1, e),
-            (e) => changeShootItemQty(r.gearId, 1, e)
-          ));
-
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.className = 'btn btn-danger btn-sm';
-          delBtn.textContent = '✕';
-          delBtn.onclick = (e) => removeRentalItemFromShoot(r.gearId, e);
-          rightCtrl.appendChild(delBtn);
-
-          row.appendChild(rightCtrl);
-          container.appendChild(row);
+          container.appendChild(renderGearRow({
+            name: r.name,
+            checked: true,
+            variant: 'select',
+            readonly: true,
+            subText: r.category,
+            badges: [{ text: 'Miete', accent: true }],
+            showQty: true,
+            qtyValue: r.quantity || 1,
+            onMinus: (e) => changeShootItemQty(r.gearId, -1, e),
+            onPlus: (e) => changeShootItemQty(r.gearId, 1, e),
+            onDelete: (e) => removeRentalItemFromShoot(r.gearId, e)
+          }));
         });
       }
 
-      renderRentalForm(rentalBox, false);
+      renderGearInputCard(rentalBox, {
+        formKey: 'rentalPlan',
+        title: 'Miet- / Zusatzequipment hinzufügen',
+        placeholder: 'z. B. Sony FX6 (Miete)',
+        embedded: true,
+        onSubmit: (data) => addRentalItemToShoot(data, false)
+      });
     }
 
     function renderShootsList() {
@@ -2195,6 +2444,8 @@
 
       const info = document.createElement('div');
       info.style.cursor = 'pointer';
+      info.style.flex = '1';
+      info.style.minWidth = '0';
       info.onclick = () => selectShoot(s.id);
 
       const title = document.createElement('div');
@@ -2222,12 +2473,20 @@
       openBtn.textContent = 'Öffnen';
       openBtn.onclick = () => selectShoot(s.id);
 
+      const dupBtn = document.createElement('button');
+      dupBtn.type = 'button';
+      dupBtn.className = 'btn-icon';
+      dupBtn.title = 'Dreh duplizieren';
+      dupBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
+      dupBtn.onclick = (e) => duplicateShoot(s.id, e);
+
       const delBtn = document.createElement('button');
       delBtn.className = 'btn btn-danger btn-sm';
       delBtn.textContent = '✕';
       delBtn.onclick = () => deleteShoot(s.id);
 
       actions.appendChild(openBtn);
+      actions.appendChild(dupBtn);
       actions.appendChild(delBtn);
 
       card.appendChild(info);
@@ -2236,15 +2495,13 @@
     }
 
     function renderInventory() {
-      renderDropdown(document.getElementById('dd-new-gear-cat'), {
-        id: 'dd-new-gear-cat',
-        options: CATEGORIES.map(c => ({ value: c, label: c })),
-        selectedValue: newGearCat,
-        marginBottom: '0',
-        onSelect: (val) => {
-          newGearCat = val;
-          renderInventory();
-        }
+      // Einheitliche Eingabekarte für Stamm-Inventar
+      renderGearInputCard(document.getElementById('inventory-input-box'), {
+        formKey: 'inventory',
+        title: 'Neue Technik registrieren',
+        placeholder: 'z. B. Blackmagic Pocket 6K',
+        embedded: false,
+        onSubmit: (data) => addInventoryGear(data)
       });
 
       const listEl = document.getElementById('inventory-list');
@@ -2534,34 +2791,6 @@
         item.appendChild(stockSpan);
         container.appendChild(item);
       });
-    }
-
-    function createQtyControl(value, onMinus, onPlus, valId) {
-      const wrap = document.createElement('div');
-      wrap.className = 'qty-control';
-      wrap.onclick = (e) => e.stopPropagation();
-
-      const minusBtn = document.createElement('button');
-      minusBtn.type = 'button';
-      minusBtn.className = 'qty-btn';
-      minusBtn.textContent = '−';
-      minusBtn.onclick = onMinus;
-
-      const valSpan = document.createElement('span');
-      valSpan.className = 'qty-val';
-      if (valId) valSpan.id = valId;
-      valSpan.textContent = value;
-
-      const plusBtn = document.createElement('button');
-      plusBtn.type = 'button';
-      plusBtn.className = 'qty-btn';
-      plusBtn.textContent = '+';
-      plusBtn.onclick = onPlus;
-
-      wrap.appendChild(minusBtn);
-      wrap.appendChild(valSpan);
-      wrap.appendChild(plusBtn);
-      return wrap;
     }
 
     // --- BACKUP EXPORT / IMPORT ---
