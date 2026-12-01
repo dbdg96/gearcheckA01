@@ -429,6 +429,8 @@
 
     /* Checklisten-Einträge */
     .gear-item {
+      position: relative;
+      overflow: hidden;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -446,6 +448,14 @@
       cursor: default;
     }
 
+    .gear-item.partial-pack {
+      border-color: rgba(34, 197, 94, 0.45);
+    }
+
+    .gear-item.partial-return {
+      border-color: rgba(245, 158, 11, 0.45);
+    }
+
     .gear-item.checked-pack {
       background: var(--green-bg);
       border-color: rgba(34, 197, 94, 0.4);
@@ -454,6 +464,26 @@
     .gear-item.checked-return {
       background: var(--orange-bg);
       border-color: rgba(245, 158, 11, 0.4);
+    }
+
+    .item-mini-progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      background: rgba(15, 23, 42, 0.75);
+      pointer-events: none;
+    }
+
+    .item-mini-progress-fill {
+      height: 100%;
+      background: var(--green);
+      transition: width 0.18s ease;
+    }
+
+    .item-mini-progress-fill.return {
+      background: var(--orange);
     }
 
     .gear-left {
@@ -474,7 +504,19 @@
       justify-content: center;
       flex-shrink: 0;
       font-weight: bold;
-      font-size: 14px;
+      font-size: 13px;
+    }
+
+    .partial-pack .checkbox {
+      border-color: var(--green);
+      color: var(--green);
+      font-size: 11px;
+    }
+
+    .partial-return .checkbox {
+      border-color: var(--orange);
+      color: var(--orange);
+      font-size: 11px;
     }
 
     .checked-pack .checkbox {
@@ -616,6 +658,13 @@
       background: rgba(56, 189, 248, 0.12);
       color: var(--accent);
       border-color: rgba(56, 189, 248, 0.3);
+      font-weight: 600;
+    }
+
+    .badge-green {
+      background: var(--green-bg);
+      color: var(--green);
+      border-color: rgba(34, 197, 94, 0.35);
       font-weight: 600;
     }
 
@@ -835,11 +884,11 @@
     </div>
   </div>
 
-  <!-- MODAL 3: ZUBEHÖR-WARNUNG AM ENDE DES PACKMODUS -->
+  <!-- MODAL 3: PRÜF-MODAL VOR PACKLISTEN-SPERRUNG (ZUBEHÖR IM PACKMODUS & OFFENE TEILE IM VORGEPLANT-MODUS) -->
   <div id="pack-verify-modal" class="modal-backdrop">
     <div class="modal-box">
-      <h2 style="margin-bottom:6px;">Fehlendes Zubehör prüfen</h2>
-      <p style="font-size:0.84rem; color:var(--muted); margin-top:0;">Für deine gepackte Technik fehlt noch Zubehör.</p>
+      <h2 id="pack-verify-title" style="margin-bottom:6px;">Offene Punkte prüfen</h2>
+      <p id="pack-verify-desc" style="font-size:0.84rem; color:var(--muted); margin-top:0;"></p>
       <div id="pack-verify-items" style="margin:12px 0;"></div>
       <div class="row" style="margin-top:14px;">
         <button class="btn btn-secondary" onclick="closePackVerifyModal()">Zurück</button>
@@ -848,11 +897,12 @@
     </div>
   </div>
 
-  <!-- MODAL 4: UNIVERSELLER IN-APP DIALOG (ERSETZT CHROME ALERT / CONFIRM) -->
+  <!-- MODAL 4: UNIVERSELLER IN-APP DIALOG -->
   <div id="app-dialog-modal" class="modal-backdrop">
-    <div class="modal-box" style="max-width:380px;">
+    <div class="modal-box" style="max-width:400px;">
       <h2 id="app-dialog-title" style="margin-bottom:8px;">Hinweis</h2>
-      <p id="app-dialog-message" style="font-size:0.9rem; color:var(--muted); margin:0 0 16px 0;"></p>
+      <p id="app-dialog-message" style="font-size:0.9rem; color:var(--muted); margin:0 0 12px 0;"></p>
+      <div id="app-dialog-list" style="margin-bottom:14px; display:none;"></div>
       <div id="app-dialog-buttons" class="row"></div>
     </div>
   </div>
@@ -923,6 +973,23 @@
 
     let pendingDepSuggestions = [];
     let packVerifyList = [];
+    let packVerifyMode = 'spontaneous'; // 'spontaneous' | 'planned'
+
+    function normalizeShootItem(i) {
+      const qty = Math.max(1, i.quantity || 1);
+      if (typeof i.packedQty !== 'number') {
+        i.packedQty = i.packed ? qty : 0;
+      }
+      i.packedQty = Math.min(qty, Math.max(0, i.packedQty));
+      i.packed = i.packedQty > 0;
+
+      if (typeof i.returnedQty !== 'number') {
+        i.returnedQty = i.returned ? qty : 0;
+      }
+      i.returnedQty = Math.min(qty, Math.max(0, i.returnedQty));
+      i.returned = i.returnedQty >= qty;
+      i.quantity = qty;
+    }
 
     function loadState() {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -942,9 +1009,7 @@
                 s.packLocked = (s.mode === 'return');
               }
               if (Array.isArray(s.items)) {
-                s.items.forEach(i => {
-                  if (!i.quantity || i.quantity < 1) i.quantity = 1;
-                });
+                s.items.forEach(normalizeShootItem);
               }
             });
           }
@@ -966,10 +1031,10 @@
         mode: 'pack',
         archived: false,
         items: [
-          { gearId: 'g1', quantity: 1, packed: false, returned: false },
-          { gearId: 'g2', quantity: 1, packed: false, returned: false },
-          { gearId: 'g3', quantity: 2, packed: false, returned: false },
-          { gearId: 'g4', quantity: 1, packed: false, returned: false }
+          { gearId: 'g1', quantity: 1, packed: false, packedQty: 0, returned: false, returnedQty: 0 },
+          { gearId: 'g2', quantity: 1, packed: false, packedQty: 0, returned: false, returnedQty: 0 },
+          { gearId: 'g3', quantity: 2, packed: false, packedQty: 0, returned: false, returnedQty: 0 },
+          { gearId: 'g4', quantity: 1, packed: false, packedQty: 0, returned: false, returnedQty: 0 }
         ]
       };
       return {
@@ -999,6 +1064,7 @@
     function showAppDialog({
       title = 'Hinweis',
       message = '',
+      listItems = [],
       confirmText = 'OK',
       cancelText = null,
       danger = false,
@@ -1007,11 +1073,37 @@
       const modal = document.getElementById('app-dialog-modal');
       const titleEl = document.getElementById('app-dialog-title');
       const msgEl = document.getElementById('app-dialog-message');
+      const listEl = document.getElementById('app-dialog-list');
       const btnWrap = document.getElementById('app-dialog-buttons');
 
       titleEl.textContent = title;
       msgEl.textContent = message;
+      listEl.innerHTML = '';
       btnWrap.innerHTML = '';
+
+      if (Array.isArray(listItems) && listItems.length > 0) {
+        listEl.style.display = 'block';
+        listItems.forEach(entry => {
+          const row = document.createElement('div');
+          row.className = 'modal-list-item';
+          row.style.padding = '8px 10px';
+          row.style.marginBottom = '6px';
+
+          const left = document.createElement('span');
+          left.textContent = entry.label;
+          row.appendChild(left);
+
+          if (entry.badge) {
+            const b = document.createElement('span');
+            b.className = 'badge badge-orange';
+            b.textContent = entry.badge;
+            row.appendChild(b);
+          }
+          listEl.appendChild(row);
+        });
+      } else {
+        listEl.style.display = 'none';
+      }
 
       const close = () => {
         modal.classList.remove('open');
@@ -1237,6 +1329,9 @@
     function renderGearRow({
       name,
       checked,
+      partial = false,
+      progressPct = null,
+      checkboxLabel = null,
       variant = 'pack',
       readonly = false,
       subText = '',
@@ -1249,9 +1344,14 @@
       onToggle = null
     }) {
       const row = document.createElement('div');
-      row.className = 'gear-item'
-        + (checked ? (variant === 'return' ? ' checked-return' : ' checked-pack') : '')
-        + (readonly ? ' readonly' : '');
+      let stateClass = '';
+      if (checked) {
+        stateClass = variant === 'return' ? ' checked-return' : ' checked-pack';
+      } else if (partial) {
+        stateClass = variant === 'return' ? ' partial-return' : ' partial-pack';
+      }
+
+      row.className = 'gear-item' + stateClass + (readonly ? ' readonly' : '');
       if (!readonly && onToggle) {
         row.onclick = onToggle;
       }
@@ -1261,7 +1361,7 @@
 
       const box = document.createElement('div');
       box.className = 'checkbox';
-      box.textContent = checked ? '✓' : '';
+      box.textContent = checked ? '✓' : (checkboxLabel || '');
 
       const textWrap = document.createElement('div');
       const titleRow = document.createElement('div');
@@ -1277,7 +1377,10 @@
 
       badges.forEach(b => {
         const span = document.createElement('span');
-        span.className = 'badge' + (b.accent ? ' badge-accent' : '');
+        span.className = 'badge'
+          + (b.accent ? ' badge-accent' : '')
+          + (b.green ? ' badge-green' : '')
+          + (b.orange ? ' badge-orange' : '');
         span.textContent = b.text;
         titleRow.appendChild(span);
       });
@@ -1315,6 +1418,16 @@
         row.appendChild(rightCtrl);
       }
 
+      if (typeof progressPct === 'number') {
+        const bar = document.createElement('div');
+        bar.className = 'item-mini-progress';
+        const fill = document.createElement('div');
+        fill.className = 'item-mini-progress-fill' + (variant === 'return' ? ' return' : '');
+        fill.style.width = Math.min(100, Math.max(0, progressPct)) + '%';
+        bar.appendChild(fill);
+        row.appendChild(bar);
+      }
+
       return row;
     }
 
@@ -1331,7 +1444,7 @@
 
       state.shoots.forEach(s => {
         if (!s.archived && s.packType === 'spontaneous' && !s.packLocked) {
-          s.items.push({ gearId: newGear.id, quantity: 1, packed: false, returned: false });
+          s.items.push({ gearId: newGear.id, quantity: 1, packed: false, packedQty: 0, returned: false, returnedQty: 0 });
         }
       });
     }
@@ -1351,7 +1464,9 @@
         category,
         quantity,
         packed: shouldPack,
+        packedQty: shouldPack ? quantity : 0,
         returned: false,
+        returnedQty: 0,
         bagId: assignedBag
       });
 
@@ -1360,7 +1475,7 @@
       }
     }
 
-    function removeRentalItemFromShoot(itemId, event) {
+    function removeItemFromShoot(itemId, event) {
       if (event) event.stopPropagation();
       const shoot = getActiveShoot();
       if (!shoot) return;
@@ -1391,6 +1506,7 @@
         s.items.forEach(item => {
           if (!item.isRental && item.gearId === gearId && item.quantity > g.quantity) {
             item.quantity = g.quantity;
+            normalizeShootItem(item);
           }
         });
       });
@@ -1578,7 +1694,9 @@
           gearId: g.id,
           quantity: 1,
           packed: false,
-          returned: false
+          packedQty: 0,
+          returned: false,
+          returnedQty: 0
         }));
       } else if (selectedTemplateId) {
         const tpl = state.templates.find(t => t.id === selectedTemplateId);
@@ -1589,7 +1707,9 @@
               gearId: i.gearId,
               quantity: i.quantity || 1,
               packed: false,
-              returned: false
+              packedQty: 0,
+              returned: false,
+              returnedQty: 0
             }));
         }
       }
@@ -1631,7 +1751,9 @@
             gearId: i.isRental ? ('rent_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)) : i.gearId,
             quantity: i.quantity || 1,
             packed: false,
+            packedQty: 0,
             returned: false,
+            returnedQty: 0,
             bagId: i.bagId || null
           };
           if (i.isRental) {
@@ -1697,8 +1819,8 @@
     function finishPacking() {
       const shoot = getActiveShoot();
       if (!shoot) return;
-      const packedCount = shoot.items.filter(i => i.packed).length;
-      if (packedCount === 0) {
+      const anyPacked = shoot.items.some(i => (i.packedQty || (i.packed ? i.quantity : 0)) > 0);
+      if (!anyPacked) {
         showAppDialog({
           title: 'Noch nichts gepackt',
           message: 'Bitte hake zuerst mindestens ein Teil als eingepackt ab.'
@@ -1709,11 +1831,41 @@
       if (shoot.packType === 'spontaneous') {
         const missing = collectMissingDependenciesForPackedShoot(shoot);
         if (missing.length > 0) {
+          packVerifyMode = 'spontaneous';
           packVerifyList = missing;
           renderPackVerifyModal();
           document.getElementById('pack-verify-modal').classList.add('open');
           return;
         }
+      } else {
+        const unfulfilled = collectUnfulfilledPlannedItems(shoot);
+        if (unfulfilled.length > 0) {
+          packVerifyMode = 'planned';
+          packVerifyList = unfulfilled;
+          renderPackVerifyModal();
+          document.getElementById('pack-verify-modal').classList.add('open');
+          return;
+        }
+      }
+
+      finalizePackingLock(shoot);
+    }
+
+    function finalizePackingLock(shoot) {
+      if (shoot.packType === 'planned') {
+        shoot.items = shoot.items.filter(i => (i.packedQty || 0) > 0);
+        shoot.items.forEach(i => {
+          i.quantity = i.packedQty;
+          i.packed = true;
+          normalizeShootItem(i);
+        });
+      } else {
+        shoot.items.forEach(i => {
+          if (i.packed) {
+            i.packedQty = i.quantity || 1;
+          }
+          normalizeShootItem(i);
+        });
       }
 
       shoot.packLocked = true;
@@ -1771,9 +1923,47 @@
       return missing;
     }
 
+    function collectUnfulfilledPlannedItems(shoot) {
+      const list = [];
+      shoot.items.forEach(item => {
+        const plannedQty = item.quantity || 1;
+        const packedQty = item.packedQty || 0;
+        if (packedQty >= plannedQty) return;
+
+        let name = item.name;
+        if (!item.isRental) {
+          const g = state.gear.find(x => x.id === item.gearId);
+          if (!g) return;
+          name = g.name;
+        }
+
+        list.push({
+          gearId: item.gearId,
+          isRental: Boolean(item.isRental),
+          name: name,
+          neededQty: plannedQty,
+          currentPackedQty: packedQty,
+          maxStock: plannedQty,
+          chosenQty: plannedQty,
+          decision: null
+        });
+      });
+      return list;
+    }
+
     function renderPackVerifyModal() {
+      const titleEl = document.getElementById('pack-verify-title');
+      const descEl = document.getElementById('pack-verify-desc');
       const listEl = document.getElementById('pack-verify-items');
       listEl.innerHTML = '';
+
+      if (packVerifyMode === 'planned') {
+        titleEl.textContent = 'Geplante Teile prüfen';
+        descEl.textContent = 'Folgende eingeplante Teile wurden noch nicht vollständig eingepackt:';
+      } else {
+        titleEl.textContent = 'Fehlendes Zubehör prüfen';
+        descEl.textContent = 'Für deine gepackte Technik fehlt noch Zubehör:';
+      }
 
       packVerifyList.forEach((entry, idx) => {
         const row = document.createElement('div');
@@ -1791,8 +1981,14 @@
 
         const sub = document.createElement('div');
         sub.className = 'gear-sub';
-        const statusText = entry.currentPackedQty > 0 ? ` • aktuell ${entry.currentPackedQty}× gepackt` : '';
-        sub.textContent = `Für: ${entry.parents.join(', ')}${statusText}`;
+        if (packVerifyMode === 'planned') {
+          sub.textContent = entry.currentPackedQty > 0
+            ? `Aktuell ${entry.currentPackedQty} von ${entry.neededQty} gepackt`
+            : 'Noch nicht eingepackt';
+        } else {
+          const statusText = entry.currentPackedQty > 0 ? ` • aktuell ${entry.currentPackedQty}× gepackt` : '';
+          sub.textContent = `Für: ${entry.parents.join(', ')}${statusText}`;
+        }
 
         info.appendChild(title);
         info.appendChild(sub);
@@ -1801,7 +1997,7 @@
         const controls = document.createElement('div');
         controls.className = 'row';
 
-        if (entry.decision === 'accept' && entry.maxStock > 1) {
+        if (entry.decision === 'accept' && entry.maxStock > 1 && packVerifyMode === 'spontaneous') {
           controls.appendChild(createQtyControl(
             entry.chosenQty,
             () => changePackVerifyQty(idx, -1),
@@ -1819,7 +2015,7 @@
         const ignoreBtn = document.createElement('button');
         ignoreBtn.type = 'button';
         ignoreBtn.className = 'btn-icon' + (entry.decision === 'ignore' ? ' active-ignore' : '');
-        ignoreBtn.title = 'Ignorieren';
+        ignoreBtn.title = packVerifyMode === 'planned' ? 'Bewusst weglassen' : 'Ignorieren';
         ignoreBtn.textContent = '✕';
         ignoreBtn.onclick = () => setPackVerifyDecision(idx, 'ignore');
 
@@ -1859,31 +2055,49 @@
       const shoot = getActiveShoot();
       if (!shoot) return;
 
-      packVerifyList.forEach(entry => {
-        if (entry.decision === 'accept') {
-          const existing = shoot.items.find(i => !i.isRental && i.gearId === entry.gearId);
-          if (existing) {
+      if (packVerifyMode === 'planned') {
+        packVerifyList.forEach(entry => {
+          const existing = shoot.items.find(i => i.gearId === entry.gearId);
+          if (!existing) return;
+          if (entry.decision === 'accept') {
+            existing.packedQty = entry.neededQty;
             existing.packed = true;
-            existing.quantity = entry.chosenQty;
-            if (activeBagId) existing.bagId = activeBagId;
-          } else {
-            shoot.items.push({
-              gearId: entry.gearId,
-              quantity: entry.chosenQty,
-              packed: true,
-              returned: false,
-              bagId: activeBagId || null
-            });
+            if (activeBagId && !existing.bagId) existing.bagId = activeBagId;
+          } else if (entry.decision === 'ignore') {
+            if ((existing.packedQty || 0) === 0) {
+              shoot.items = shoot.items.filter(i => i.gearId !== entry.gearId);
+            } else {
+              existing.quantity = existing.packedQty;
+            }
           }
-        }
-      });
+        });
+      } else {
+        packVerifyList.forEach(entry => {
+          if (entry.decision === 'accept') {
+            const existing = shoot.items.find(i => !i.isRental && i.gearId === entry.gearId);
+            if (existing) {
+              existing.packed = true;
+              existing.quantity = entry.chosenQty;
+              existing.packedQty = entry.chosenQty;
+              if (activeBagId) existing.bagId = activeBagId;
+            } else {
+              shoot.items.push({
+                gearId: entry.gearId,
+                quantity: entry.chosenQty,
+                packed: true,
+                packedQty: entry.chosenQty,
+                returned: false,
+                returnedQty: 0,
+                bagId: activeBagId || null
+              });
+            }
+          }
+        });
+      }
 
       document.getElementById('pack-verify-modal').classList.remove('open');
       packVerifyList = [];
-      shoot.packLocked = true;
-      shoot.mode = 'return';
-      returnBagFilter = '';
-      saveState();
+      finalizePackingLock(shoot);
     }
 
     function setLockedView(viewMode) {
@@ -1901,9 +2115,7 @@
       saveState();
     }
 
-    function archiveCurrentShoot() {
-      const shoot = getActiveShoot();
-      if (!shoot) return;
+    function performArchiveShoot(shoot) {
       const packedItems = shoot.items.filter(i => i.packed);
       if (packedItems.length > 0) {
         shoot.items = packedItems;
@@ -1913,6 +2125,44 @@
       state.activeShootId = next ? next.id : null;
       saveState();
       switchTab('shoots');
+    }
+
+    function archiveCurrentShoot() {
+      const shoot = getActiveShoot();
+      if (!shoot) return;
+
+      const missingReturn = [];
+      shoot.items.forEach(i => {
+        if (!i.packed) return;
+        const total = i.quantity || 1;
+        const ret = i.returnedQty || 0;
+        if (ret < total) {
+          let name = i.name;
+          if (!i.isRental) {
+            const g = state.gear.find(x => x.id === i.gearId);
+            name = g ? g.name : 'Unbekanntes Teil';
+          }
+          missingReturn.push({
+            label: name,
+            badge: total > 1 ? `${ret} / ${total} zurück` : 'Fehlt'
+          });
+        }
+      });
+
+      if (missingReturn.length > 0) {
+        showAppDialog({
+          title: 'Rückcheck unvollständig',
+          message: 'Folgende eingepackte Teile wurden noch nicht vollständig zurückgecheckt. Dreh trotzdem abschließen?',
+          listItems: missingReturn,
+          cancelText: 'Zurück',
+          confirmText: 'Trotzdem abschließen',
+          danger: true,
+          onConfirm: () => performArchiveShoot(shoot)
+        });
+        return;
+      }
+
+      performArchiveShoot(shoot);
     }
 
     function toggleArchiveView() {
@@ -2025,8 +2275,9 @@
             const existing = shoot.items.find(i => !i.isRental && i.gearId === s.gearId);
             if (existing) {
               existing.quantity = s.targetQty;
+              normalizeShootItem(existing);
             } else {
-              shoot.items.push({ gearId: s.gearId, quantity: s.targetQty, packed: false, returned: false });
+              shoot.items.push({ gearId: s.gearId, quantity: s.targetQty, packed: false, packedQty: 0, returned: false, returnedQty: 0 });
             }
           });
           saveState();
@@ -2046,22 +2297,39 @@
       const item = shoot.items.find(i => i.gearId === gearId);
       if (!item) return;
 
+      const totalQty = item.quantity || 1;
       const itemCat = item.isRental
         ? item.category
         : (state.gear.find(g => g.id === item.gearId)?.category || '');
 
       if (shoot.mode === 'pack') {
-        item.packed = !item.packed;
+        if (shoot.packType === 'spontaneous') {
+          item.packed = !item.packed;
+          item.packedQty = item.packed ? totalQty : 0;
+        } else {
+          // Vorgeplant: ab 2 Stück schrittweise hochzählen (0 -> 1 -> ... -> N -> 0)
+          const cur = item.packedQty || 0;
+          const next = cur >= totalQty ? 0 : cur + 1;
+          item.packedQty = next;
+          item.packed = next > 0;
+        }
+
         if (!item.packed) {
           item.returned = false;
+          item.returnedQty = 0;
           item.bagId = null;
           if (activeBagId === gearId) activeBagId = '';
         } else if (itemCat !== BAG_CATEGORY) {
           item.bagId = activeBagId || null;
         }
       } else {
-        item.returned = !item.returned;
+        // Rückcheck: ab 2 Stück schrittweise hochzählen (0 -> 1 -> ... -> N -> 0)
+        const cur = item.returnedQty || 0;
+        const next = cur >= totalQty ? 0 : cur + 1;
+        item.returnedQty = next;
+        item.returned = next >= totalQty;
       }
+
       saveState();
     }
 
@@ -2073,6 +2341,18 @@
       const item = shoot.items.find(i => i.gearId === gearId);
       if (!item) return;
 
+      const isInSelector = document.getElementById('gear-selector-card').style.display === 'block';
+
+      // Im Rückcheck ändert +/- den Rückcheck-Zähler (0 bis eingepackte Gesamtmenge)
+      if (!isInSelector && shoot.mode === 'return') {
+        const total = item.quantity || 1;
+        item.returnedQty = Math.min(total, Math.max(0, (item.returnedQty || 0) + delta));
+        item.returned = item.returnedQty >= total;
+        saveState();
+        return;
+      }
+
+      // Sonst: Geplante / gepackte Stückzahl ändern
       const oldQty = item.quantity || 1;
       let newQty;
       if (item.isRental) {
@@ -2084,9 +2364,12 @@
         newQty = Math.min(maxStock, Math.max(1, oldQty + delta));
       }
       item.quantity = newQty;
+      if (shoot.packType === 'spontaneous' && item.packed) {
+        item.packedQty = newQty;
+      }
+      normalizeShootItem(item);
 
       saveState();
-      const isInSelector = document.getElementById('gear-selector-card').style.display === 'block';
       if (isInSelector) {
         renderSelectorList();
         if (!item.isRental && newQty > oldQty) {
@@ -2116,7 +2399,7 @@
         saveState();
         renderSelectorList();
       } else {
-        shoot.items.push({ gearId: gearId, quantity: 1, packed: false, returned: false });
+        shoot.items.push({ gearId: gearId, quantity: 1, packed: false, packedQty: 0, returned: false, returnedQty: 0 });
         saveState();
         renderSelectorList();
         checkPlannedDependenciesForGear(gearId, 1);
@@ -2137,6 +2420,15 @@
         groups[g.category].push(g);
       });
       return groups;
+    }
+
+    function isItemCompletedInCurrentMode(item, shoot) {
+      const total = item.selectedQty || item.quantity || 1;
+      if (shoot.mode === 'pack') {
+        if (shoot.packType === 'spontaneous') return Boolean(item.packed);
+        return (item.packedQty || 0) >= total;
+      }
+      return (item.returnedQty || 0) >= total;
     }
 
     function renderActiveShoot() {
@@ -2275,7 +2567,7 @@
         : shoot.items;
 
       const total = relevantItems.length;
-      const done = relevantItems.filter(i => isPackView ? i.packed : i.returned).length;
+      const done = relevantItems.filter(i => isItemCompletedInCurrentMode(i, shoot)).length;
       const progEl = document.getElementById('shoot-progress');
 
       if (isSpontaneous && isPackView && !isLocked) {
@@ -2314,7 +2606,9 @@
             selectedQty: item.quantity || 1,
             stockQty: null,
             packed: item.packed,
+            packedQty: item.packedQty || 0,
             returned: item.returned,
+            returnedQty: item.returnedQty || 0,
             bagId: item.bagId || null
           };
         }
@@ -2325,12 +2619,14 @@
           selectedQty: item.quantity || 1,
           stockQty: g.quantity || 1,
           packed: item.packed,
+          packedQty: item.packedQty || 0,
           returned: item.returned,
+          returnedQty: item.returnedQty || 0,
           bagId: item.bagId || null
         } : null;
       }).filter(Boolean).filter(item => {
-        const isChecked = isPackView ? item.packed : item.returned;
-        if (onlyOpenFilter && (!isLocked || !isPackView) && isChecked) return false;
+        const isDone = isItemCompletedInCurrentMode(item, shoot);
+        if (onlyOpenFilter && (!isLocked || !isPackView) && isDone) return false;
         if (!isPackView && returnBagFilter && item.bagId !== returnBagFilter && item.id !== returnBagFilter) return false;
         return true;
       });
@@ -2350,9 +2646,26 @@
         listEl.appendChild(h3);
 
         grouped[cat].forEach(item => {
-          const checked = isPackView ? item.packed : item.returned;
+          const totalQty = item.selectedQty;
           const isReadOnly = isLocked && isPackView;
           const badges = [];
+
+          // Multi-Stück Fortschritts-Logik (ab 2 Stück im Vorgeplant-Packmodus oder im Rückcheck)
+          const useMultiCounter = totalQty > 1 && (!isPackView || !isSpontaneous);
+          const currentCount = isPackView ? item.packedQty : item.returnedQty;
+          const isComplete = useMultiCounter
+            ? (currentCount >= totalQty)
+            : (isPackView ? item.packed : item.returned);
+          const isPartial = useMultiCounter && currentCount > 0 && currentCount < totalQty;
+          const progressPct = useMultiCounter ? Math.round((currentCount / totalQty) * 100) : null;
+
+          if (useMultiCounter) {
+            badges.push({
+              text: `${currentCount} / ${totalQty}`,
+              green: isPackView && isComplete,
+              orange: !isPackView && isComplete
+            });
+          }
 
           if (item.isRental) badges.push({ text: 'Miete', accent: true });
           const bagName = resolveBagName(shoot, item.bagId);
@@ -2362,20 +2675,41 @@
             ? `Bestand: ${item.stockQty}`
             : '';
 
-          const showQty = isSpontaneous && isPackView && !isLocked && item.packed && (item.isRental || item.stockQty > 1);
+          // Mengenregler (- / +) Logik:
+          // 1) Packmodus (offen): bei abgehakten Teilen mit Bestand > 1 oder Miete
+          // 2) Vorgeplant (offen): bei allen Teilen mit Bestand > 1 oder Miete (um geplante Menge direkt anzupassen)
+          // 3) Rückcheck: bei Teilen mit >= 2 Stück (um rückgecheckte Stückzahl fein zu korrigieren)
+          let showQty = false;
+          let qtyDisplayVal = totalQty;
+          if (!isLocked && isPackView) {
+            if (isSpontaneous) {
+              showQty = item.packed && (item.isRental || item.stockQty > 1);
+            } else {
+              showQty = item.isRental || item.stockQty > 1;
+            }
+          } else if (!isPackView && totalQty > 1) {
+            showQty = true;
+            qtyDisplayVal = currentCount;
+          }
+
+          // Löschen-Button (X): im Vorgeplant-Packmodus (offen) für ALLE Teile, im Packmodus für Miete
+          const canDeleteRow = !isLocked && isPackView && (!isSpontaneous || item.isRental);
 
           listEl.appendChild(renderGearRow({
-            name: (item.selectedQty > 1 ? `${item.selectedQty}× ` : '') + item.name,
-            checked,
+            name: (totalQty > 1 ? `${totalQty}× ` : '') + item.name,
+            checked: isComplete,
+            partial: isPartial,
+            progressPct,
+            checkboxLabel: useMultiCounter && !isComplete ? `${currentCount}` : null,
             variant: isPackView ? 'pack' : 'return',
             readonly: isReadOnly,
             subText,
             badges,
             showQty,
-            qtyValue: item.selectedQty,
+            qtyValue: qtyDisplayVal,
             onMinus: (e) => changeShootItemQty(item.id, -1, e),
             onPlus: (e) => changeShootItemQty(item.id, 1, e),
-            onDelete: (item.isRental && !isLocked) ? (e) => removeRentalItemFromShoot(item.id, e) : null,
+            onDelete: canDeleteRow ? (e) => removeItemFromShoot(item.id, e) : null,
             onToggle: () => toggleCheckItem(item.id)
           }));
         });
@@ -2445,7 +2779,7 @@
             qtyValue: r.quantity || 1,
             onMinus: (e) => changeShootItemQty(r.gearId, -1, e),
             onPlus: (e) => changeShootItemQty(r.gearId, 1, e),
-            onDelete: (e) => removeRentalItemFromShoot(r.gearId, e)
+            onDelete: (e) => removeItemFromShoot(r.gearId, e)
           }));
         });
       }
@@ -2905,6 +3239,11 @@
           const imported = JSON.parse(e.target.result);
           if (Array.isArray(imported.gear) && Array.isArray(imported.shoots)) {
             if (!Array.isArray(imported.templates)) imported.templates = [];
+            if (Array.isArray(imported.shoots)) {
+              imported.shoots.forEach(s => {
+                if (Array.isArray(s.items)) s.items.forEach(normalizeShootItem);
+              });
+            }
             state = imported;
             saveState();
             showAppDialog({
