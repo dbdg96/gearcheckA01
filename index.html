@@ -185,6 +185,11 @@
       color: #0f172a;
     }
 
+    .btn-green {
+      background: var(--green);
+      color: #052e16;
+    }
+
     .btn-secondary {
       background: #334155;
       color: var(--text);
@@ -196,10 +201,79 @@
       width: auto;
     }
 
+    .btn-icon {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .btn-icon:active {
+      background: #334155;
+    }
+
     .btn-danger {
       background: rgba(239, 68, 68, 0.15);
       color: #fca5a5;
       border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    /* Custom In-App Dropdown */
+    .custom-select {
+      position: relative;
+      margin-bottom: 12px;
+    }
+
+    .custom-select-trigger {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.95rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+    }
+
+    .custom-select-menu {
+      display: none;
+      margin-top: 4px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .custom-select.open .custom-select-menu {
+      display: block;
+    }
+
+    .custom-select-option {
+      padding: 11px 12px;
+      font-size: 0.92rem;
+      cursor: pointer;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .custom-select-option:last-child {
+      border-bottom: none;
+    }
+
+    .custom-select-option.selected {
+      background: rgba(56, 189, 248, 0.15);
+      color: var(--accent);
+      font-weight: 600;
     }
 
     /* Mengenregler (- / +) */
@@ -219,8 +293,8 @@
       color: var(--text);
       font-weight: 700;
       font-size: 1rem;
-      width: 32px;
-      height: 32px;
+      width: 34px;
+      height: 34px;
       cursor: pointer;
       display: flex;
       align-items: center;
@@ -313,7 +387,7 @@
       opacity: 0.8;
     }
 
-    /* Inventar-Karte mit ausklappbarem Zubehör */
+    /* Inventar-Karte (clean im Ruhezustand) */
     .inv-card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -327,7 +401,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 12px 14px;
+      padding: 13px 14px;
       cursor: pointer;
     }
 
@@ -335,6 +409,16 @@
       background: #162032;
       border-top: 1px solid var(--border);
       padding: 12px 14px;
+    }
+
+    .inv-action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
     }
 
     .dep-chip {
@@ -367,39 +451,6 @@
       background: rgba(56, 189, 248, 0.12);
     }
 
-    /* Modus-Umschalter im aktiven Dreh */
-    .mode-switch {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      background: #0f172a;
-      padding: 6px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      margin-bottom: 14px;
-    }
-
-    .mode-btn {
-      padding: 10px;
-      border: none;
-      border-radius: 7px;
-      background: transparent;
-      color: var(--muted);
-      font-weight: 600;
-      font-size: 0.85rem;
-      cursor: pointer;
-    }
-
-    .mode-btn.active-pack {
-      background: var(--green);
-      color: #052e16;
-    }
-
-    .mode-btn.active-return {
-      background: var(--orange);
-      color: #451a03;
-    }
-
     .progress-bar {
       height: 8px;
       background: #0f172a;
@@ -425,16 +476,6 @@
       justify-content: space-between;
     }
 
-    .info-banner {
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.25);
-      color: #bae6fd;
-      padding: 10px 12px;
-      border-radius: 8px;
-      font-size: 0.82rem;
-      margin-bottom: 12px;
-    }
-
     .empty-state {
       text-align: center;
       color: var(--muted);
@@ -449,9 +490,17 @@
       background: #0f172a;
       color: var(--muted);
       border: 1px solid var(--border);
+      flex-shrink: 0;
     }
 
-    /* Modal für Zubehör-Rückfrage beim Packen */
+    .badge-orange {
+      background: var(--orange-bg);
+      color: var(--orange);
+      border-color: rgba(245, 158, 11, 0.35);
+      font-weight: 600;
+    }
+
+    /* Modal für Zubehör-Rückfrage */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -508,46 +557,44 @@
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
             <div>
-              <h2 id="shoot-title" style="margin-bottom:4px;">Dreh Titel</h2>
+              <div class="row" style="margin-bottom:4px;">
+                <h2 id="shoot-title" style="margin:0;">Dreh Titel</h2>
+                <span id="shoot-phase-badge" class="badge">Einpacken</span>
+              </div>
               <div id="shoot-meta" style="font-size:0.8rem; color:var(--muted);">Datum</div>
             </div>
             <button id="btn-select-gear" class="btn btn-secondary btn-sm" onclick="openGearSelector()">+ Teile wählen</button>
+            <button id="btn-unlock-pack" class="btn-icon" title="Packliste bearbeiten" style="display:none;" onclick="unlockPacking()">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+            </button>
           </div>
 
-          <div id="progress-wrapper">
-            <div class="progress-bar">
-              <div id="shoot-progress" class="progress-fill" style="width:0%"></div>
-            </div>
-            <div class="stats-text">
-              <span id="shoot-mode-label">Modus: Hinfahrt einpacken</span>
-              <span id="shoot-count">0 / 0 erledigt</span>
-            </div>
+          <div class="progress-bar">
+            <div id="shoot-progress" class="progress-fill" style="width:0%"></div>
           </div>
-        </div>
-
-        <div class="mode-switch">
-          <button id="btn-mode-pack" class="mode-btn active-pack" onclick="setShootMode('pack')">1. Einpacken (Hin)</button>
-          <button id="btn-mode-return" class="mode-btn" onclick="setShootMode('return')">2. Rückcheck (Heim)</button>
-        </div>
-
-        <div id="spontaneous-hint" class="info-banner" style="display:none;">
-          <strong>Spontan-Modus:</strong> Hake alles ab, was du einpackst. Beim Wechsel auf <em>„2. Rückcheck“</em> bleiben nur die eingepackten Teile übrig.
+          <div class="stats-text">
+            <span id="shoot-mode-label">Hinfahrt einpacken</span>
+            <span id="shoot-count">0 / 0 erledigt</span>
+          </div>
         </div>
 
         <div id="shoot-checklist"></div>
 
-        <div style="margin-top:24px;">
+        <div id="pack-finish-wrapper" style="margin-top:20px;">
+          <button class="btn btn-green" onclick="finishPacking()">Fertig gepackt</button>
+        </div>
+
+        <div id="shoot-archive-wrapper" style="margin-top:20px; display:none;">
           <button class="btn btn-secondary" onclick="archiveCurrentShoot()">Dreh abschließen &amp; archivieren</button>
         </div>
       </div>
 
-      <!-- Bereich zum Hinzufügen/Abwählen von Gear für geplante Drehs -->
+      <!-- Bereich zum Hinzufügen/Abwählen von Gear für vorgeplante Drehs -->
       <div id="gear-selector-card" class="card" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-          <h2 style="margin:0;">Equipment für Dreh auswählen</h2>
+          <h2 style="margin:0;">Equipment wählen</h2>
           <button class="btn btn-primary btn-sm" onclick="closeGearSelector()">Fertig</button>
         </div>
-        <p style="font-size:0.82rem; color:var(--muted); margin-top:0;">Tippe auf alles, was bei diesem Job mitkommt:</p>
         <div id="selector-list"></div>
       </div>
     </section>
@@ -562,11 +609,17 @@
         <label class="field-label" for="new-shoot-date">Datum</label>
         <input type="date" id="new-shoot-date" />
 
-        <label class="field-label" for="new-shoot-type">Pack-Workflow wählen</label>
-        <select id="new-shoot-type" onchange="toggleTemplateVisibility()">
-          <option value="planned">1. Geplant packen (Technik vorher auswählen / Vorlage)</option>
-          <option value="spontaneous">2. Spontan packen (Komplettes Inventar anzeigen &amp; abhaken)</option>
-        </select>
+        <label class="field-label">Pack-Workflow</label>
+        <div id="workflow-dropdown" class="custom-select">
+          <div class="custom-select-trigger" onclick="toggleWorkflowDropdown()">
+            <span id="workflow-selected-label">Vorgeplant</span>
+            <span style="color:var(--muted); font-size:0.8rem;">▼</span>
+          </div>
+          <div class="custom-select-menu">
+            <div class="custom-select-option selected" data-val="planned" onclick="selectWorkflowType('planned', 'Vorgeplant')">Vorgeplant</div>
+            <div class="custom-select-option" data-val="spontaneous" onclick="selectWorkflowType('spontaneous', 'Packmodus')">Packmodus</div>
+          </div>
+        </div>
 
         <div id="template-wrapper">
           <label class="field-label" for="new-shoot-template">Start-Auswahl</label>
@@ -582,10 +635,10 @@
       <div id="shoots-list"></div>
     </section>
 
-    <!-- ANSICHT 3: STAMM-INVENTAR -->
+    <!-- ANSICHT 3: MEINE TECHNIK -->
     <section id="view-gear" class="view">
       <div class="card">
-        <h2>Neues Equipment registrieren</h2>
+        <h2>Neue Technik registrieren</h2>
         <input type="text" id="new-gear-name" placeholder="z. B. Blackmagic Pocket 6K" />
         <div class="row" style="margin-bottom:10px;">
           <select id="new-gear-cat" style="margin-bottom:0; flex:1;">
@@ -603,10 +656,9 @@
             <button type="button" class="qty-btn" onclick="changeNewGearQty(1)">+</button>
           </div>
         </div>
-        <button class="btn btn-primary" onclick="addGear()">+ Zum Inventar hinzufügen</button>
+        <button class="btn btn-primary" onclick="addGear()">+ Hinzufügen</button>
       </div>
 
-      <p style="font-size:0.8rem; color:var(--muted); margin:0 0 8px 0;">Tipp: Tippe ein Teil an, um benötigtes Zubehör (z. B. Akkus) zu verknüpfen.</p>
       <div id="inventory-list"></div>
 
       <div class="card" style="margin-top:24px;">
@@ -647,7 +699,7 @@
     </button>
     <button id="tab-gear" onclick="switchTab('gear')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-      Mein Inventar
+      Meine Technik
     </button>
   </nav>
 
@@ -661,24 +713,24 @@
     const STORAGE_KEY = 'gearcheck_data_v1';
     let state = loadState();
 
-    // UI-Status für Inventar-Aufklappen & Zubehör-Suche
+    // UI-Status
     let newGearQty = 1;
+    let selectedWorkflow = 'planned';
     let expandedGearId = null;
+    let editingGearId = null;
     let addingDepForGearId = null;
     let depSearchQuery = '';
     let selectedDepTargetId = null;
     let selectedDepQty = 1;
 
-    // UI-Status für Zubehör-Modal beim Packen
     let pendingDepSuggestions = [];
-    let pendingDepContext = 'planned'; // 'planned' oder 'spontaneous'
+    let pendingDepContext = 'planned';
 
     function loadState() {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         try {
           const parsed = JSON.parse(raw);
-          // Abwärtskompatibilität für bestehende Einträge ohne quantity/dependencies
           if (Array.isArray(parsed.gear)) {
             parsed.gear.forEach(g => {
               if (!g.quantity || g.quantity < 1) g.quantity = 1;
@@ -738,12 +790,22 @@
       renderAll();
     }
 
-    function toggleTemplateVisibility() {
-      const type = document.getElementById('new-shoot-type').value;
-      document.getElementById('template-wrapper').style.display = (type === 'planned') ? 'block' : 'none';
+    // --- CUSTOM DROPDOWN FÜR WORKFLOW ---
+    function toggleWorkflowDropdown() {
+      document.getElementById('workflow-dropdown').classList.toggle('open');
     }
 
-    // --- INVENTAR & BESTANDSFUNKTIONEN ---
+    function selectWorkflowType(val, label) {
+      selectedWorkflow = val;
+      document.getElementById('workflow-selected-label').textContent = label;
+      document.querySelectorAll('#workflow-dropdown .custom-select-option').forEach(opt => {
+        opt.classList.toggle('selected', opt.dataset.val === val);
+      });
+      document.getElementById('workflow-dropdown').classList.remove('open');
+      document.getElementById('template-wrapper').style.display = (val === 'planned') ? 'block' : 'none';
+    }
+
+    // --- TECHNIK & BESTANDSFUNKTIONEN ---
     function changeNewGearQty(delta) {
       newGearQty = Math.max(1, newGearQty + delta);
       document.getElementById('new-gear-qty').textContent = newGearQty;
@@ -776,13 +838,11 @@
       saveState();
     }
 
-    function updateGearStock(gearId, delta, event) {
-      if (event) event.stopPropagation();
+    function updateGearStock(gearId, delta) {
       const g = state.gear.find(x => x.id === gearId);
       if (!g) return;
       g.quantity = Math.max(1, (g.quantity || 1) + delta);
 
-      // Verknüpfungen und aktive Drehs auf maximal neuen Bestand deckeln
       state.gear.forEach(parent => {
         if (Array.isArray(parent.dependencies)) {
           parent.dependencies.forEach(dep => {
@@ -803,9 +863,8 @@
       saveState();
     }
 
-    function deleteGear(gearId, event) {
-      if (event) event.stopPropagation();
-      if (!confirm('Dieses Teil wirklich aus dem Stamm-Inventar löschen?')) return;
+    function deleteGear(gearId) {
+      if (!confirm('Dieses Teil wirklich aus deiner Technik löschen?')) return;
       state.gear = state.gear.filter(g => g.id !== gearId);
       state.gear.forEach(g => {
         if (Array.isArray(g.dependencies)) {
@@ -816,22 +875,44 @@
         s.items = s.items.filter(i => i.gearId !== gearId);
       });
       if (expandedGearId === gearId) expandedGearId = null;
+      if (editingGearId === gearId) editingGearId = null;
       saveState();
     }
 
     function toggleExpandGear(gearId) {
       if (expandedGearId === gearId) {
         expandedGearId = null;
+        editingGearId = null;
         addingDepForGearId = null;
       } else {
         expandedGearId = gearId;
+        editingGearId = null;
         addingDepForGearId = null;
       }
       renderInventory();
     }
 
+    function toggleEditGear(gearId) {
+      editingGearId = (editingGearId === gearId) ? null : gearId;
+      addingDepForGearId = null;
+      renderInventory();
+    }
+
+    function saveGearEdit(gearId) {
+      const g = state.gear.find(x => x.id === gearId);
+      if (!g) return;
+      const nameVal = document.getElementById('edit-gear-name-' + gearId).value.trim();
+      const catVal = document.getElementById('edit-gear-cat-' + gearId).value;
+      if (!nameVal) return;
+      g.name = nameVal;
+      g.category = catVal;
+      editingGearId = null;
+      saveState();
+    }
+
     function startAddDependency(gearId) {
       addingDepForGearId = gearId;
+      editingGearId = null;
       depSearchQuery = '';
       selectedDepTargetId = null;
       selectedDepQty = 1;
@@ -882,16 +963,15 @@
       saveState();
     }
 
-    // --- DREH & ZUBEHÖR-ABFRAGE FUNKTIONEN ---
+    // --- DREH & PACK-LOCK FUNKTIONEN ---
     function createShoot() {
       const nameInput = document.getElementById('new-shoot-name');
       const dateInput = document.getElementById('new-shoot-date');
-      const typeSelect = document.getElementById('new-shoot-type');
       const tplSelect = document.getElementById('new-shoot-template');
 
       const name = nameInput.value.trim() || 'Neuer Dreh';
       const date = dateInput.value || new Date().toISOString().split('T')[0];
-      const packType = typeSelect.value;
+      const packType = selectedWorkflow;
       let items = [];
 
       if (packType === 'spontaneous') {
@@ -955,6 +1035,25 @@
       saveState();
     }
 
+    function finishPacking() {
+      const shoot = getActiveShoot();
+      if (!shoot) return;
+      const packedCount = shoot.items.filter(i => i.packed).length;
+      if (packedCount === 0) {
+        alert('Bitte hake zuerst mindestens ein Teil als eingepackt ab.');
+        return;
+      }
+      shoot.mode = 'return';
+      saveState();
+    }
+
+    function unlockPacking() {
+      const shoot = getActiveShoot();
+      if (!shoot) return;
+      shoot.mode = 'pack';
+      saveState();
+    }
+
     function archiveCurrentShoot() {
       const shoot = getActiveShoot();
       if (!shoot) return;
@@ -971,13 +1070,6 @@
 
     function getActiveShoot() {
       return state.shoots.find(s => s.id === state.activeShootId && !s.archived);
-    }
-
-    function setShootMode(mode) {
-      const shoot = getActiveShoot();
-      if (!shoot) return;
-      shoot.mode = mode;
-      saveState();
     }
 
     function checkDependenciesForGear(gearId, parentQty, context) {
@@ -1041,8 +1133,7 @@
     }
 
     function closeDepModal(apply) {
-      const modal = document.getElementById('dep-modal');
-      modal.classList.remove('open');
+      document.getElementById('dep-modal').classList.remove('open');
 
       if (apply && pendingDepSuggestions.length > 0) {
         const shoot = getActiveShoot();
@@ -1181,13 +1272,16 @@
       const isPack = shoot.mode === 'pack';
 
       document.getElementById('shoot-title').textContent = shoot.name;
-      document.getElementById('shoot-meta').textContent = `${shoot.date} • ${isSpontaneous ? 'Spontan-Modus' : 'Geplante Liste'}`;
+      document.getElementById('shoot-meta').textContent = `${shoot.date} • ${isSpontaneous ? 'Packmodus' : 'Vorgeplant'}`;
+
+      const badgeEl = document.getElementById('shoot-phase-badge');
+      badgeEl.textContent = isPack ? 'Einpacken' : 'Rückcheck';
+      badgeEl.className = isPack ? 'badge' : 'badge badge-orange';
 
       document.getElementById('btn-select-gear').style.display = (!isSpontaneous && isPack) ? 'inline-flex' : 'none';
-      document.getElementById('spontaneous-hint').style.display = (isSpontaneous && isPack) ? 'block' : 'none';
-
-      document.getElementById('btn-mode-pack').className = 'mode-btn ' + (isPack ? 'active-pack' : '');
-      document.getElementById('btn-mode-return').className = 'mode-btn ' + (!isPack ? 'active-return' : '');
+      document.getElementById('btn-unlock-pack').style.display = !isPack ? 'inline-flex' : 'none';
+      document.getElementById('pack-finish-wrapper').style.display = isPack ? 'block' : 'none';
+      document.getElementById('shoot-archive-wrapper').style.display = !isPack ? 'block' : 'none';
 
       const relevantItems = isPack
         ? shoot.items
@@ -1195,14 +1289,13 @@
 
       const total = relevantItems.length;
       const done = relevantItems.filter(i => isPack ? i.packed : i.returned).length;
-
       const progEl = document.getElementById('shoot-progress');
 
       if (isSpontaneous && isPack) {
         progEl.style.width = '100%';
         progEl.className = 'progress-fill';
-        document.getElementById('shoot-mode-label').textContent = 'Spontan einpacken';
-        document.getElementById('shoot-count').textContent = `${done} Teile eingepackt`;
+        document.getElementById('shoot-mode-label').textContent = 'Beim Packen abhaken';
+        document.getElementById('shoot-count').textContent = `${done} eingepackt`;
       } else {
         const pct = total === 0 ? 0 : Math.round((done / total) * 100);
         progEl.style.width = pct + '%';
@@ -1217,13 +1310,9 @@
       if (total === 0) {
         const msg = document.createElement('div');
         msg.className = 'empty-state card';
-        if (!isPack) {
-          msg.textContent = 'Du hast beim Einpacken noch keine Teile abgehakt. Wechsle auf „1. Einpacken“, um abzuhaken, was du mitgenommen hast.';
-        } else if (isSpontaneous) {
-          msg.textContent = 'Dein Stamm-Inventar ist noch leer. Trage unter „Mein Inventar“ deine Technik ein.';
-        } else {
-          msg.textContent = 'Noch kein Equipment ausgewählt. Tippe oben rechts auf „+ Teile wählen“.';
-        }
+        msg.textContent = isSpontaneous
+          ? 'Unter „Meine Technik“ ist noch nichts eingetragen.'
+          : 'Noch keine Technik gewählt. Tippe oben auf „+ Teile wählen“.';
         listEl.appendChild(msg);
         return;
       }
@@ -1261,15 +1350,13 @@
           const textWrap = document.createElement('div');
           const label = document.createElement('div');
           label.className = 'gear-name';
-          // Menge anzeigen, falls > 1 ausgewählt (oder im Spontan-Modus Bestand > 1)
-          const showQtyPrefix = item.selectedQty > 1;
-          label.textContent = (showQtyPrefix ? `${item.selectedQty}× ` : '') + item.name;
+          label.textContent = (item.selectedQty > 1 ? `${item.selectedQty}× ` : '') + item.name;
           textWrap.appendChild(label);
 
           if (isSpontaneous && isPack && item.stockQty > 1) {
             const sub = document.createElement('div');
             sub.className = 'gear-sub';
-            sub.textContent = `Bestand: ${item.stockQty} Stück`;
+            sub.textContent = `Bestand: ${item.stockQty}`;
             textWrap.appendChild(sub);
           }
 
@@ -1277,14 +1364,12 @@
           left.appendChild(textWrap);
           row.appendChild(left);
 
-          // Im Spontan-Einpackmodus Mengenregler anzeigen, sobald eingepackt und Bestand > 1
           if (isSpontaneous && isPack && item.packed && item.stockQty > 1) {
-            const qtyCtrl = createQtyControl(
+            row.appendChild(createQtyControl(
               item.selectedQty,
               (e) => changeShootItemQty(item.id, -1, e),
               (e) => changeShootItemQty(item.id, 1, e)
-            );
-            row.appendChild(qtyCtrl);
+            ));
           }
 
           listEl.appendChild(row);
@@ -1299,7 +1384,7 @@
       if (!shoot) return;
 
       if (state.gear.length === 0) {
-        container.textContent = 'Dein Stamm-Inventar ist noch leer. Füge erst unten unter "Mein Inventar" deine Technik hinzu.';
+        container.textContent = 'Unter „Meine Technik“ ist noch nichts eingetragen.';
         return;
       }
 
@@ -1337,7 +1422,7 @@
           if (stockQty > 1) {
             const sub = document.createElement('div');
             sub.className = 'gear-sub';
-            sub.textContent = `Max. ${stockQty} verfügbar`;
+            sub.textContent = `Max. ${stockQty}`;
             textWrap.appendChild(sub);
           }
 
@@ -1346,12 +1431,11 @@
           row.appendChild(left);
 
           if (isSelected && stockQty > 1) {
-            const qtyCtrl = createQtyControl(
+            row.appendChild(createQtyControl(
               selectedQty,
               (e) => changeShootItemQty(g.id, -1, e),
               (e) => changeShootItemQty(g.id, 1, e)
-            );
-            row.appendChild(qtyCtrl);
+            ));
           }
 
           container.appendChild(row);
@@ -1408,7 +1492,7 @@
         const packedCount = s.items.filter(i => i.packed).length;
         const itemCount = s.archived
           ? `${s.items.length} Teile`
-          : `${packedCount} eingepackt` + (s.packType === 'planned' ? ` (von ${s.items.length} geplant)` : '');
+          : `${packedCount} eingepackt` + (s.packType === 'planned' ? ` (von ${s.items.length})` : '');
 
         const sub = document.createElement('div');
         sub.style.fontSize = '0.8rem';
@@ -1447,12 +1531,14 @@
       if (state.gear.length === 0) {
         const empty = document.createElement('div');
         empty.className = 'empty-state';
-        empty.textContent = 'Noch kein Equipment eingetragen.';
+        empty.textContent = 'Noch keine Technik eingetragen.';
         listEl.appendChild(empty);
         return;
       }
 
       const grouped = groupByCategory(state.gear);
+      const categories = ['Kamera & Rigs', 'Objektive & Filter', 'Akkus & Strom', 'Speicher & Daten', 'Ton', 'Licht & Stative', 'Kabel & Kleinkram'];
+
       Object.keys(grouped).forEach(cat => {
         const h3 = document.createElement('h3');
         h3.textContent = cat;
@@ -1462,6 +1548,7 @@
           const card = document.createElement('div');
           card.className = 'inv-card';
 
+          // Clean-Header: Keine Buttons sichtbar im Ruhezustand
           const header = document.createElement('div');
           header.className = 'inv-header';
           header.onclick = () => toggleExpandGear(g.id);
@@ -1480,83 +1567,141 @@
             const depHint = document.createElement('div');
             depHint.className = 'gear-sub';
             depHint.style.color = 'var(--accent)';
-            depHint.textContent = `↳ ${deps.length} Zubehör-Verknüpfung${deps.length > 1 ? 'en' : ''}`;
+            depHint.textContent = `↳ ${deps.length} Zubehör`;
             left.appendChild(depHint);
           }
 
-          const rightControls = document.createElement('div');
-          rightControls.className = 'row';
-
-          const qtyCtrl = createQtyControl(
-            g.quantity || 1,
-            (e) => updateGearStock(g.id, -1, e),
-            (e) => updateGearStock(g.id, 1, e)
-          );
-
-          const delBtn = document.createElement('button');
-          delBtn.className = 'btn btn-danger btn-sm';
-          delBtn.textContent = '✕';
-          delBtn.title = 'Löschen';
-          delBtn.onclick = (e) => deleteGear(g.id, e);
-
-          rightControls.appendChild(qtyCtrl);
-          rightControls.appendChild(delBtn);
-
           header.appendChild(left);
-          header.appendChild(rightControls);
+
+          if ((g.quantity || 1) > 1) {
+            const qtyBadge = document.createElement('span');
+            qtyBadge.className = 'badge';
+            qtyBadge.textContent = `${g.quantity}×`;
+            header.appendChild(qtyBadge);
+          }
+
           card.appendChild(header);
 
-          // Ausgeklappter Bereich für Zubehör-Verknüpfungen
+          // Aufgeklappte Detail- und Aktionsleiste
           if (expandedGearId === g.id) {
             const details = document.createElement('div');
             details.className = 'inv-details';
 
+            // 1. Aktionsleiste: Anzahl (-/+), Bearbeiten (Stift), Entfernen (X)
+            const actionBar = document.createElement('div');
+            actionBar.className = 'inv-action-bar';
+
+            const qtyCtrl = createQtyControl(
+              g.quantity || 1,
+              () => updateGearStock(g.id, -1),
+              () => updateGearStock(g.id, 1)
+            );
+
+            const rightBtns = document.createElement('div');
+            rightBtns.className = 'row';
+
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'btn-icon';
+            editBtn.title = 'Umbenennen / Kategorie ändern';
+            editBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>';
+            editBtn.onclick = () => toggleEditGear(g.id);
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn-icon btn-danger';
+            delBtn.title = 'Entfernen';
+            delBtn.textContent = '✕';
+            delBtn.onclick = () => deleteGear(g.id);
+
+            rightBtns.appendChild(editBtn);
+            rightBtns.appendChild(delBtn);
+            actionBar.appendChild(qtyCtrl);
+            actionBar.appendChild(rightBtns);
+            details.appendChild(actionBar);
+
+            // 2. Inline-Bearbeitungsformular (falls Stift geklickt)
+            if (editingGearId === g.id) {
+              const editBox = document.createElement('div');
+              editBox.style.marginBottom = '12px';
+              editBox.style.paddingBottom = '12px';
+              editBox.style.borderBottom = '1px solid var(--border)';
+
+              const nameInput = document.createElement('input');
+              nameInput.type = 'text';
+              nameInput.id = 'edit-gear-name-' + g.id;
+              nameInput.value = g.name;
+
+              const catSelect = document.createElement('select');
+              catSelect.id = 'edit-gear-cat-' + g.id;
+              categories.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c;
+                opt.textContent = c;
+                if (c === g.category) opt.selected = true;
+                catSelect.appendChild(opt);
+              });
+
+              const saveRow = document.createElement('div');
+              saveRow.className = 'row';
+
+              const cancelEdit = document.createElement('button');
+              cancelEdit.className = 'btn btn-secondary btn-sm';
+              cancelEdit.style.flex = '1';
+              cancelEdit.textContent = 'Abbrechen';
+              cancelEdit.onclick = () => toggleEditGear(g.id);
+
+              const saveEdit = document.createElement('button');
+              saveEdit.className = 'btn btn-primary btn-sm';
+              saveEdit.style.flex = '1';
+              saveEdit.textContent = 'Speichern';
+              saveEdit.onclick = () => saveGearEdit(g.id);
+
+              saveRow.appendChild(cancelEdit);
+              saveRow.appendChild(saveEdit);
+
+              editBox.appendChild(nameInput);
+              editBox.appendChild(catSelect);
+              editBox.appendChild(saveRow);
+              details.appendChild(editBox);
+            }
+
+            // 3. Verknüpftes Zubehör
             const depTitle = document.createElement('div');
             depTitle.style.fontSize = '0.8rem';
             depTitle.style.fontWeight = '600';
             depTitle.style.color = 'var(--muted)';
             depTitle.style.marginBottom = '8px';
-            depTitle.textContent = 'Benötigtes Zubehör (pro Stück):';
+            depTitle.textContent = 'Zubehör (pro Stück):';
             details.appendChild(depTitle);
 
-            if (deps.length === 0) {
-              const noDep = document.createElement('div');
-              noDep.style.fontSize = '0.82rem';
-              noDep.style.color = 'var(--muted)';
-              noDep.style.marginBottom = '10px';
-              noDep.textContent = 'Noch kein Zubehör verknüpft.';
-              details.appendChild(noDep);
-            } else {
-              deps.forEach(dep => {
-                const targetGear = state.gear.find(x => x.id === dep.gearId);
-                if (!targetGear) return;
-                const chip = document.createElement('div');
-                chip.className = 'dep-chip';
+            deps.forEach(dep => {
+              const targetGear = state.gear.find(x => x.id === dep.gearId);
+              if (!targetGear) return;
+              const chip = document.createElement('div');
+              chip.className = 'dep-chip';
 
-                const chipText = document.createElement('span');
-                chipText.textContent = `${dep.quantity}× ${targetGear.name}`;
+              const chipText = document.createElement('span');
+              chipText.textContent = `${dep.quantity}× ${targetGear.name}`;
 
-                const rmBtn = document.createElement('button');
-                rmBtn.className = 'btn btn-danger btn-sm';
-                rmBtn.style.padding = '3px 8px';
-                rmBtn.textContent = 'Entfernen';
-                rmBtn.onclick = () => removeDependency(g.id, dep.gearId);
+              const rmBtn = document.createElement('button');
+              rmBtn.className = 'btn btn-danger btn-sm';
+              rmBtn.style.padding = '3px 8px';
+              rmBtn.textContent = '✕';
+              rmBtn.onclick = () => removeDependency(g.id, dep.gearId);
 
-                chip.appendChild(chipText);
-                chip.appendChild(rmBtn);
-                details.appendChild(chip);
-              });
-            }
+              chip.appendChild(chipText);
+              chip.appendChild(rmBtn);
+              details.appendChild(chip);
+            });
 
             if (addingDepForGearId === g.id) {
               const searchBox = document.createElement('div');
-              searchBox.style.marginTop = '10px';
-              searchBox.style.paddingTop = '10px';
-              searchBox.style.borderTop = '1px solid var(--border)';
+              searchBox.style.marginTop = '8px';
 
               const searchInput = document.createElement('input');
               searchInput.type = 'text';
-              searchInput.placeholder = 'Zubehör suchen (z. B. Akku, Kabel)...';
+              searchInput.placeholder = 'Zubehör suchen...';
               searchInput.value = depSearchQuery;
               searchInput.oninput = (e) => {
                 depSearchQuery = e.target.value;
@@ -1577,21 +1722,18 @@
                   confirmRow.style.display = 'flex';
                   confirmRow.style.justifyContent = 'space-between';
                   confirmRow.style.alignItems = 'center';
-                  confirmRow.style.gap = '8px';
 
                   const qtyLabel = document.createElement('span');
                   qtyLabel.style.fontSize = '0.84rem';
                   qtyLabel.textContent = `Menge (max. ${targetObj.quantity || 1}):`;
 
-                  const qtyCtrl = createQtyControl(
+                  confirmRow.appendChild(qtyLabel);
+                  confirmRow.appendChild(createQtyControl(
                     selectedDepQty,
                     () => changeDepQty(-1),
                     () => changeDepQty(1),
                     'dep-qty-val'
-                  );
-
-                  confirmRow.appendChild(qtyLabel);
-                  confirmRow.appendChild(qtyCtrl);
+                  ));
                   searchBox.appendChild(confirmRow);
                 }
               }
@@ -1609,7 +1751,7 @@
               const saveBtn = document.createElement('button');
               saveBtn.className = 'btn btn-primary btn-sm';
               saveBtn.style.flex = '1';
-              saveBtn.textContent = 'Zubehör speichern';
+              saveBtn.textContent = 'Speichern';
               saveBtn.disabled = !selectedDepTargetId;
               saveBtn.style.opacity = selectedDepTargetId ? '1' : '0.5';
               saveBtn.onclick = () => saveDependency(g.id);
@@ -1669,7 +1811,7 @@
 
         const stockSpan = document.createElement('span');
         stockSpan.className = 'badge';
-        stockSpan.textContent = `${cand.quantity || 1}× im Bestand`;
+        stockSpan.textContent = `${cand.quantity || 1}×`;
 
         item.appendChild(nameSpan);
         item.appendChild(stockSpan);
