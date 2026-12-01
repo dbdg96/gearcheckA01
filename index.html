@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#111827" />
+  <title>GearCheck – Dreh-Packliste</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-hover: #273549;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.15);
+      --orange: #f59e0b;
+      --orange-bg: rgba(245, 158, 11, 0.15);
+      --red: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      padding-bottom: 85px;
+      line-height: 1.4;
+    }
+
+    header {
+      background: #111827;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.2rem;
+      letter-spacing: 0.3px;
+    }
+
+    header span {
+      font-size: 0.75rem;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      padding: 3px 8px;
+      border-radius: 99px;
+      font-weight: 600;
+    }
+
+    main {
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .view {
+      display: none;
+    }
+    .view.active {
+      display: block;
+    }
+
+    /* Navigation unten */
+    nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #111827;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-around;
+      padding: 8px 0 calc(8px + env(safe-area-inset-bottom));
+      z-index: 30;
+    }
+
+    nav button {
+      background: none;
+      border: none;
+      color: var(--muted);
+      font-size: 0.75rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      padding: 4px 12px;
+      font-weight: 500;
+    }
+
+    nav button.active {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    nav button svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    /* Karten & Formulare */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+
+    h2 {
+      font-size: 1.05rem;
+      margin: 0 0 12px 0;
+    }
+
+    h3 {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 18px 0 8px 0;
+    }
+
+    input[type="text"], input[type="date"], select {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.95rem;
+      margin-bottom: 10px;
+    }
+
+    input:focus, select:focus {
+      outline: 2px solid var(--accent);
+      border-color: transparent;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 11px 16px;
+      border-radius: 8px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #0f172a;
+    }
+
+    .btn-secondary {
+      background: #334155;
+      color: var(--text);
+    }
+
+    .btn-green {
+      background: var(--green);
+      color: #052e16;
+    }
+
+    .btn-orange {
+      background: var(--orange);
+      color: #451a03;
+    }
+
+    .btn-sm {
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      width: auto;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+    }
+
+    /* Checklisten-Einträge */
+    .gear-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 12px 14px;
+      border-radius: 10px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .gear-item.checked-pack {
+      background: var(--green-bg);
+      border-color: rgba(34, 197, 94, 0.4);
+    }
+
+    .gear-item.checked-return {
+      background: var(--orange-bg);
+      border-color: rgba(245, 158, 11, 0.4);
+    }
+
+    .gear-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .checkbox {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 2px solid var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-weight: bold;
+      font-size: 14px;
+    }
+
+    .checked-pack .checkbox {
+      background: var(--green);
+      border-color: var(--green);
+      color: #052e16;
+    }
+
+    .checked-return .checkbox {
+      background: var(--orange);
+      border-color: var(--orange);
+      color: #451a03;
+    }
+
+    .gear-name {
+      font-weight: 500;
+      font-size: 0.95rem;
+    }
+
+    .checked-pack .gear-name, .checked-return .gear-name {
+      text-decoration: line-through;
+      opacity: 0.8;
+    }
+
+    /* Modus-Umschalter im aktiven Dreh */
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: #0f172a;
+      padding: 6px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .mode-btn {
+      padding: 10px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .mode-btn.active-pack {
+      background: var(--green);
+      color: #052e16;
+    }
+
+    .mode-btn.active-return {
+      background: var(--orange);
+      color: #451a03;
+    }
+
+    .progress-bar {
+      height: 8px;
+      background: #0f172a;
+      border-radius: 99px;
+      overflow: hidden;
+      margin: 10px 0 4px 0;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--green);
+      transition: width 0.2s ease;
+    }
+
+    .progress-fill.return {
+      background: var(--orange);
+    }
+
+    .stats-text {
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 24px 12px;
+      font-size: 0.9rem;
+    }
+
+    .badge {
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: #0f172a;
+      color: var(--muted);
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>GearCheck</h1>
+    <span id="offline-status">Offline bereit</span>
+  </header>
+
+  <main>
+    <!-- ANSICHT 1: AKTIVER DREH -->
+    <section id="view-shoot" class="view active">
+      <div id="no-active-shoot" class="card empty-state" style="display:none;">
+        <p>Aktuell kein aktiver Dreh ausgewählt.</p>
+        <button class="btn btn-primary" onclick="switchTab('shoots')">+ Neuen Dreh anlegen</button>
+      </div>
+
+      <div id="active-shoot-container" style="display:none;">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+            <div>
+              <h2 id="shoot-title" style="margin-bottom:4px;">Dreh Titel</h2>
+              <div id="shoot-meta" style="font-size:0.8rem; color:var(--muted);">Datum</div>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="openGearSelector()">+ Teile wählen</button>
+          </div>
+
+          <div class="progress-bar">
+            <div id="shoot-progress" class="progress-fill" style="width:0%"></div>
+          </div>
+          <div class="stats-text">
+            <span id="shoot-mode-label">Modus: Hinfahrt einpacken</span>
+            <span id="shoot-count">0 / 0 erledigt</span>
+          </div>
+        </div>
+
+        <div class="mode-switch">
+          <button id="btn-mode-pack" class="mode-btn active-pack" onclick="setShootMode('pack')">1. Einpacken (Hin)</button>
+          <button id="btn-mode-return" class="mode-btn" onclick="setShootMode('return')">2. Rückcheck (Heim)</button>
+        </div>
+
+        <div id="shoot-checklist"></div>
+
+        <div style="margin-top:24px;">
+          <button class="btn btn-secondary" onclick="archiveCurrentShoot()">Dreh abschließen &amp; archivieren</button>
+        </div>
+      </div>
+
+      <!-- Modal-Bereich zum Hinzufügen/Abwählen von Gear für diesen Dreh -->
+      <div id="gear-selector-card" class="card" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h2 style="margin:0;">Equipment für Dreh auswählen</h2>
+          <button class="btn btn-primary btn-sm" onclick="closeGearSelector()">Fertig</button>
+        </div>
+        <p style="font-size:0.82rem; color:var(--muted); margin-top:0;">Tippe auf alles, was bei diesem Job mitkommt:</p>
+        <div id="selector-list"></div>
+      </div>
+    </section>
+
+    <!-- ANSICHT 2: ALLE DREHS & VORLAGEN -->
+    <section id="view-shoots" class="view">
+      <div class="card">
+        <h2>Neuen Dreh starten</h2>
+        <input type="text" id="new-shoot-name" placeholder="z. B. Dreh Bremen – Corporate" />
+        <input type="date" id="new-shoot-date" />
+        <select id="new-shoot-template">
+          <option value="">Leer starten (Equipment selbst wählen)</option>
+        </select>
+        <button class="btn btn-primary" onclick="createShoot()">Dreh anlegen &amp; öffnen</button>
+      </div>
+
+      <h3>Laufende &amp; Archivierte Drehs</h3>
+      <div id="shoots-list"></div>
+    </section>
+
+    <!-- ANSICHT 3: STAMM-INVENTAR -->
+    <section id="view-gear" class="view">
+      <div class="card">
+        <h2>Neues Equipment registrieren</h2>
+        <input type="text" id="new-gear-name" placeholder="z. B. Blackmagic Pocket 6K" />
+        <div class="row">
+          <select id="new-gear-cat">
+            <option value="Kamera &amp; Rigs">Kamera &amp; Rigs</option>
+            <option value="Objektive &amp; Filter">Objektive &amp; Filter</option>
+            <option value="Akkus &amp; Strom">Akkus &amp; Strom</option>
+            <option value="Speicher &amp; Daten">Speicher &amp; Daten</option>
+            <option value="Ton">Ton</option>
+            <option value="Licht &amp; Stative">Licht &amp; Stative</option>
+            <option value="Kabel &amp; Kleinkram">Kabel &amp; Kleinkram</option>
+          </select>
+          <button class="btn btn-primary" style="width:auto; flex-shrink:0;" onclick="addGear()">+ Hinzufügen</button>
+        </div>
+      </div>
+
+      <div id="inventory-list"></div>
+
+      <div class="card" style="margin-top:24px;">
+        <h2>Datensicherung (Backup)</h2>
+        <p style="font-size:0.82rem; color:var(--muted); margin-top:0;">Deine Daten liegen lokal auf diesem Handy. Sichere sie hier als Datei für einen Gerätewechsel:</p>
+        <div class="row">
+          <button class="btn btn-secondary" onclick="exportBackup()">Backup speichern</button>
+          <label class="btn btn-secondary" style="cursor:pointer;">
+            Backup laden
+            <input type="file" accept=".json" style="display:none;" onchange="importBackup(event)" />
+          </label>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav>
+    <button id="tab-shoot" class="active" onclick="switchTab('shoot')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      Aktiver Dreh
+    </button>
+    <button id="tab-shoots" onclick="switchTab('shoots')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      Drehs &amp; Archiv
+    </button>
+    <button id="tab-gear" onclick="switchTab('gear')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+      Mein Inventar
+    </button>
+  </nav>
+
+  <script>
+    // Service Worker registrieren für Offline-Fähigkeit & Updates
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => {});
+      });
+    }
+
+    // Datenstruktur im LocalStorage
+    const STORAGE_KEY = 'gearcheck_data_v1';
+    let state = loadState();
+
+    function loadState() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        try { return JSON.parse(raw); } catch (e) {}
+      }
+      // Start-Beispiel beim allerersten Öffnen
+      const initialGear = [
+        { id: 'g1', name: 'Blackmagic Pocket 6K', category: 'Kamera & Rigs' },
+        { id: 'g2', name: 'Sigma 18-35mm f/1.8', category: 'Objektive & Filter' },
+        { id: 'g3', name: 'V-Mount Akkus (2x) + D-Tap Kabel', category: 'Akkus & Strom' },
+        { id: 'g4', name: 'Samsung T5/T7 SSD + USB-C Kabel', category: 'Speicher & Daten' }
+      ];
+      const initialShoot = {
+        id: 's1',
+        name: 'Dreh Bremen (Beispiel)',
+        date: new Date().toISOString().split('T')[0],
+        mode: 'pack',
+        archived: false,
+        items: [
+          { gearId: 'g1', packed: false, returned: false },
+          { gearId: 'g2', packed: false, returned: false },
+          { gearId: 'g3', packed: false, returned: false },
+          { gearId: 'g4', packed: false, returned: false }
+        ]
+      };
+      return {
+        gear: initialGear,
+        shoots: [initialShoot],
+        activeShootId: 's1'
+      };
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      renderAll();
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+      document.getElementById('view-' + tab).classList.add('active');
+      document.getElementById('tab-' + tab).classList.add('active');
+      closeGearSelector();
+      renderAll();
+    }
+
+    // --- INVENTAR FUNKTIONEN ---
+    function addGear() {
+      const nameInput = document.getElementById('new-gear-name');
+      const catInput = document.getElementById('new-gear-cat');
+      const name = nameInput.value.trim();
+      if (!name) return;
+
+      state.gear.push({
+        id: 'g_' + Date.now(),
+        name: name,
+        category: catInput.value
+      });
+      nameInput.value = '';
+      saveState();
+    }
+
+    function deleteGear(gearId) {
+      if (!confirm('Dieses Teil wirklich aus dem Stamm-Inventar löschen?')) return;
+      state.gear = state.gear.filter(g => g.id !== gearId);
+      state.shoots.forEach(s => {
+        s.items = s.items.filter(i => i.gearId !== gearId);
+      });
+      saveState();
+    }
+
+    // --- DREH FUNKTIONEN ---
+    function createShoot() {
+      const nameInput = document.getElementById('new-shoot-name');
+      const dateInput = document.getElementById('new-shoot-date');
+      const tplSelect = document.getElementById('new-shoot-template');
+
+      const name = nameInput.value.trim() || 'Neuer Dreh';
+      const date = dateInput.value || new Date().toISOString().split('T')[0];
+      let items = [];
+
+      if (tplSelect.value) {
+        const sourceShoot = state.shoots.find(s => s.id === tplSelect.value);
+        if (sourceShoot) {
+          items = sourceShoot.items.map(i => ({
+            gearId: i.gearId,
+            packed: false,
+            returned: false
+          }));
+        }
+      }
+
+      const newShoot = {
+        id: 's_' + Date.now(),
+        name: name,
+        date: date,
+        mode: 'pack',
+        archived: false,
+        items: items
+      };
+
+      state.shoots.unshift(newShoot);
+      state.activeShootId = newShoot.id;
+      nameInput.value = '';
+      saveState();
+      switchTab('shoot');
+      if (items.length === 0) openGearSelector();
+    }
+
+    function selectShoot(shootId) {
+      const shoot = state.shoots.find(s => s.id === shootId);
+      if (shoot) {
+        shoot.archived = false;
+        state.activeShootId = shootId;
+        saveState();
+        switchTab('shoot');
+      }
+    }
+
+    function deleteShoot(shootId) {
+      if (!confirm('Diesen Dreh wirklich löschen?')) return;
+      state.shoots = state.shoots.filter(s => s.id !== shootId);
+      if (state.activeShootId === shootId) {
+        const next = state.shoots.find(s => !s.archived);
+        state.activeShootId = next ? next.id : null;
+      }
+      saveState();
+    }
+
+    function archiveCurrentShoot() {
+      const shoot = getActiveShoot();
+      if (!shoot) return;
+      shoot.archived = true;
+      const next = state.shoots.find(s => !s.archived && s.id !== shoot.id);
+      state.activeShootId = next ? next.id : null;
+      saveState();
+      switchTab('shoots');
+    }
+
+    function getActiveShoot() {
+      return state.shoots.find(s => s.id === state.activeShootId && !s.archived);
+    }
+
+    function setShootMode(mode) {
+      const shoot = getActiveShoot();
+      if (!shoot) return;
+      shoot.mode = mode;
+      saveState();
+    }
+
+    function toggleCheckItem(gearId) {
+      const shoot = getActiveShoot();
+      if (!shoot) return;
+      const item = shoot.items.find(i => i.gearId === gearId);
+      if (!item) return;
+
+      if (shoot.mode === 'pack') {
+        item.packed = !item.packed;
+      } else {
+        item.returned = !item.returned;
+      }
+      saveState();
+    }
+
+    function openGearSelector() {
+      document.getElementById('active-shoot-container').style.display = 'none';
+      document.getElementById('gear-selector-card').style.display = 'block';
+      renderSelectorList();
+    }
+
+    function closeGearSelector() {
+      document.getElementById('gear-selector-card').style.display = 'none';
+      renderActiveShoot();
+    }
+
+    function toggleGearInShoot(gearId) {
+      const shoot = getActiveShoot();
+      if (!shoot) return;
+      const idx = shoot.items.findIndex(i => i.gearId === gearId);
+      if (idx > -1) {
+        shoot.items.splice(idx, 1);
+      } else {
+        shoot.items.push({ gearId: gearId, packed: false, returned: false });
+      }
+      saveState();
+      renderSelectorList();
+    }
+
+    // --- RENDERING (Sicher über DOM-Elemente ohne innerHTML-Risiko) ---
+    function renderAll() {
+      renderActiveShoot();
+      renderShootsList();
+      renderInventory();
+    }
+
+    function groupByCategory(gearArray) {
+      const groups = {};
+      gearArray.forEach(g => {
+        if (!groups[g.category]) groups[g.category] = [];
+        groups[g.category].push(g);
+      });
+      return groups;
+    }
+
+    function renderActiveShoot() {
+      const shoot = getActiveShoot();
+      const emptyEl = document.getElementById('no-active-shoot');
+      const containerEl = document.getElementById('active-shoot-container');
+      const selectorEl = document.getElementById('gear-selector-card');
+
+      if (selectorEl.style.display === 'block') return;
+
+      if (!shoot) {
+        emptyEl.style.display = 'block';
+        containerEl.style.display = 'none';
+        return;
+      }
+
+      emptyEl.style.display = 'none';
+      containerEl.style.display = 'block';
+
+      document.getElementById('shoot-title').textContent = shoot.name;
+      document.getElementById('shoot-meta').textContent = 'Datum: ' + shoot.date;
+
+      const isPack = shoot.mode === 'pack';
+      document.getElementById('btn-mode-pack').className = 'mode-btn ' + (isPack ? 'active-pack' : '');
+      document.getElementById('btn-mode-return').className = 'mode-btn ' + (!isPack ? 'active-return' : '');
+      document.getElementById('shoot-mode-label').textContent = isPack ? 'Modus: Hinfahrt einpacken' : 'Modus: Rückcheck nach Dreh';
+
+      const total = shoot.items.length;
+      const done = shoot.items.filter(i => isPack ? i.packed : i.returned).length;
+      const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+
+      const progEl = document.getElementById('shoot-progress');
+      progEl.style.width = pct + '%';
+      progEl.className = 'progress-fill' + (isPack ? '' : ' return');
+      document.getElementById('shoot-count').textContent = `${done} / ${total} erledigt`;
+
+      const listEl = document.getElementById('shoot-checklist');
+      listEl.innerHTML = '';
+
+      if (total === 0) {
+        const msg = document.createElement('div');
+        msg.className = 'empty-state card';
+        msg.textContent = 'Noch kein Equipment für diesen Dreh ausgewählt. Tippe oben rechts auf "+ Teile wählen".';
+        listEl.appendChild(msg);
+        return;
+      }
+
+      // Items mit Stamm-Infos verknüpfen
+      const enriched = shoot.items.map(item => {
+        const g = state.gear.find(x => x.id === item.gearId);
+        return g ? { ...g, packed: item.packed, returned: item.returned } : null;
+      }).filter(Boolean);
+
+      const grouped = groupByCategory(enriched);
+      Object.keys(grouped).forEach(cat => {
+        const h3 = document.createElement('h3');
+        h3.textContent = cat;
+        listEl.appendChild(h3);
+
+        grouped[cat].forEach(item => {
+          const checked = isPack ? item.packed : item.returned;
+          const row = document.createElement('div');
+          row.className = 'gear-item' + (checked ? (isPack ? ' checked-pack' : ' checked-return') : '');
+          row.onclick = () => toggleCheckItem(item.id);
+
+          const left = document.createElement('div');
+          left.className = 'gear-left';
+
+          const box = document.createElement('div');
+          box.className = 'checkbox';
+          box.textContent = checked ? '✓' : '';
+
+          const label = document.createElement('div');
+          label.className = 'gear-name';
+          label.textContent = item.name;
+
+          left.appendChild(box);
+          left.appendChild(label);
+          row.appendChild(left);
+          listEl.appendChild(row);
+        });
+      });
+    }
+
+    function renderSelectorList() {
+      const shoot = getActiveShoot();
+      const container = document.getElementById('selector-list');
+      container.innerHTML = '';
+      if (!shoot) return;
+
+      if (state.gear.length === 0) {
+        container.textContent = 'Dein Stamm-Inventar ist noch leer. Füge erst unten unter "Mein Inventar" deine Technik hinzu.';
+        return;
+      }
+
+      const selectedIds = new Set(shoot.items.map(i => i.gearId));
+      const grouped = groupByCategory(state.gear);
+
+      Object.keys(grouped).forEach(cat => {
+        const h3 = document.createElement('h3');
+        h3.textContent = cat;
+        container.appendChild(h3);
+
+        grouped[cat].forEach(g => {
+          const isSelected = selectedIds.has(g.id);
+          const row = document.createElement('div');
+          row.className = 'gear-item' + (isSelected ? ' checked-pack' : '');
+          row.onclick = () => toggleGearInShoot(g.id);
+
+          const left = document.createElement('div');
+          left.className = 'gear-left';
+
+          const box = document.createElement('div');
+          box.className = 'checkbox';
+          box.textContent = isSelected ? '✓' : '';
+
+          const label = document.createElement('div');
+          label.className = 'gear-name';
+          label.style.textDecoration = 'none';
+          label.textContent = g.name;
+
+          left.appendChild(box);
+          left.appendChild(label);
+          row.appendChild(left);
+          container.appendChild(row);
+        });
+      });
+    }
+
+    function renderShootsList() {
+      const listEl = document.getElementById('shoots-list');
+      const tplSelect = document.getElementById('new-shoot-template');
+      listEl.innerHTML = '';
+
+      // Vorlagen-Dropdown befüllen
+      tplSelect.innerHTML = '<option value="">Leer starten (Equipment selbst wählen)</option>';
+      state.shoots.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = `Vorlage kopieren: ${s.name} (${s.items.length} Teile)`;
+        tplSelect.appendChild(opt);
+      });
+
+      if (state.shoots.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = 'Noch keine Drehs angelegt.';
+        listEl.appendChild(empty);
+        return;
+      }
+
+      state.shoots.forEach(s => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.style.display = 'flex';
+        card.style.justifyContent = 'space-between';
+        card.style.alignItems = 'center';
+        card.style.gap = '10px';
+
+        const info = document.createElement('div');
+        info.style.cursor = 'pointer';
+        info.onclick = () => selectShoot(s.id);
+
+        const title = document.createElement('div');
+        title.style.fontWeight = '600';
+        title.textContent = s.name + ' ';
+
+        if (s.archived) {
+          const badge = document.createElement('span');
+          badge.className = 'badge';
+          badge.textContent = 'Archiviert';
+          title.appendChild(badge);
+        }
+
+        const sub = document.createElement('div');
+        sub.style.fontSize = '0.8rem';
+        sub.style.color = 'var(--muted)';
+        sub.textContent = `${s.date} • ${s.items.length} Teile`;
+
+        info.appendChild(title);
+        info.appendChild(sub);
+
+        const actions = document.createElement('div');
+        actions.className = 'row';
+
+        const openBtn = document.createElement('button');
+        openBtn.className = 'btn btn-secondary btn-sm';
+        openBtn.textContent = 'Öffnen';
+        openBtn.onclick = () => selectShoot(s.id);
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'btn btn-danger btn-sm';
+        delBtn.textContent = '✕';
+        delBtn.onclick = () => deleteShoot(s.id);
+
+        actions.appendChild(openBtn);
+        actions.appendChild(delBtn);
+
+        card.appendChild(info);
+        card.appendChild(actions);
+        listEl.appendChild(card);
+      });
+    }
+
+    function renderInventory() {
+      const listEl = document.getElementById('inventory-list');
+      listEl.innerHTML = '';
+
+      if (state.gear.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = 'Noch kein Equipment eingetragen.';
+        listEl.appendChild(empty);
+        return;
+      }
+
+      const grouped = groupByCategory(state.gear);
+      Object.keys(grouped).forEach(cat => {
+        const h3 = document.createElement('h3');
+        h3.textContent = cat;
+        listEl.appendChild(h3);
+
+        grouped[cat].forEach(g => {
+          const row = document.createElement('div');
+          row.className = 'gear-item';
+          row.style.cursor = 'default';
+
+          const label = document.createElement('div');
+          label.className = 'gear-name';
+          label.textContent = g.name;
+
+          const delBtn = document.createElement('button');
+          delBtn.className = 'btn btn-danger btn-sm';
+          delBtn.textContent = 'Löschen';
+          delBtn.onclick = () => deleteGear(g.id);
+
+          row.appendChild(label);
+          row.appendChild(delBtn);
+          listEl.appendChild(row);
+        });
+      });
+    }
+
+    // --- BACKUP EXPORT / IMPORT ---
+    function exportBackup() {
+      const dataStr = JSON.stringify(state, null, 2);
+      const blob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gearcheck-backup-${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function importBackup(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (Array.isArray(imported.gear) && Array.isArray(imported.shoots)) {
+            state = imported;
+            saveState();
+            alert('Backup erfolgreich wiederhergestellt!');
+          } else {
+            alert('Ungültige Backup-Datei.');
+          }
+        } catch (err) {
+          alert('Fehler beim Lesen der Datei.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // Initiales Datum im Formular setzen & App starten
+    document.getElementById('new-shoot-date').value = new Date().toISOString().split('T')[0];
+    renderAll();
+  </script>
+</body>
+</html>
