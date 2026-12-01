@@ -180,6 +180,11 @@
       width: 100%;
     }
 
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
     .btn-primary {
       background: var(--accent);
       color: #0f172a;
@@ -214,10 +219,24 @@
       color: var(--text);
       cursor: pointer;
       flex-shrink: 0;
+      font-weight: 700;
+      font-size: 0.9rem;
     }
 
     .btn-icon:active {
       background: #334155;
+    }
+
+    .btn-icon.active-accept {
+      background: var(--green);
+      border-color: var(--green);
+      color: #052e16;
+    }
+
+    .btn-icon.active-ignore {
+      background: rgba(239, 68, 68, 0.25);
+      border-color: var(--red);
+      color: #fca5a5;
     }
 
     .btn-danger {
@@ -585,19 +604,31 @@
       border-radius: 14px;
       padding: 18px;
       width: 100%;
-      max-width: 420px;
+      max-width: 440px;
+      max-height: 85vh;
+      overflow-y: auto;
     }
 
     .modal-list-item {
       background: #0f172a;
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 9px 12px;
+      padding: 10px 12px;
       margin-bottom: 8px;
       font-size: 0.9rem;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
+    }
+
+    .modal-list-item.resolved-accept {
+      border-color: rgba(34, 197, 94, 0.45);
+      background: rgba(34, 197, 94, 0.08);
+    }
+
+    .modal-list-item.resolved-ignore {
+      opacity: 0.6;
     }
   </style>
 </head>
@@ -735,7 +766,7 @@
     </section>
   </main>
 
-  <!-- MODAL 1: ZUBEHÖR-ABFRAGE BEIM PACKEN -->
+  <!-- MODAL 1: ZUBEHÖR-ABFRAGE BEIM VORPLANEN -->
   <div id="dep-modal" class="modal-backdrop">
     <div class="modal-box">
       <h2 id="dep-modal-title" style="margin-bottom:6px;">Zubehör mitnehmen?</h2>
@@ -757,6 +788,19 @@
       <div class="row">
         <button class="btn btn-secondary" onclick="closeSaveTemplateModal()">Abbrechen</button>
         <button class="btn btn-primary" onclick="confirmSaveTemplate()">Speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: ZUBEHÖR-WARNUNG AM ENDE DES PACKMODUS -->
+  <div id="pack-verify-modal" class="modal-backdrop">
+    <div class="modal-box">
+      <h2 style="margin-bottom:6px;">Fehlendes Zubehör prüfen</h2>
+      <p style="font-size:0.84rem; color:var(--muted); margin-top:0;">Für deine eingepackte Technik fehlt laut Verknüpfung noch Zubehör. Nachgepackt (✓) oder ignorieren (✕)?</p>
+      <div id="pack-verify-items" style="margin:12px 0;"></div>
+      <div class="row" style="margin-top:14px;">
+        <button class="btn btn-secondary" onclick="closePackVerifyModal()">Zurück</button>
+        <button id="btn-confirm-pack-verify" class="btn btn-green" disabled onclick="confirmPackVerifyModal()">Abschließen</button>
       </div>
     </div>
   </div>
@@ -804,7 +848,7 @@
     let selectedDepQty = 1;
 
     let pendingDepSuggestions = [];
-    let pendingDepContext = 'planned';
+    let packVerifyList = [];
 
     function loadState() {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -1236,6 +1280,180 @@
         alert('Bitte hake zuerst mindestens ein Teil als eingepackt ab.');
         return;
       }
+
+      // Im Packmodus am Schluss prüfen, ob verknüpftes Zubehör in ausreichender Stückzahl eingepackt wurde
+      if (shoot.packType === 'spontaneous') {
+        const missing = collectMissingDependenciesForPackedShoot(shoot);
+        if (missing.length > 0) {
+          packVerifyList = missing;
+          renderPackVerifyModal();
+          document.getElementById('pack-verify-modal').classList.add('open');
+          return;
+        }
+      }
+
+      shoot.packLocked = true;
+      shoot.mode = 'return';
+      saveState();
+    }
+
+    function collectMissingDependenciesForPackedShoot(shoot) {
+      const requiredMap = new Map(); // depGearId -> { rawNeeded, parents: Set }
+
+      shoot.items.forEach(item => {
+        if (!item.packed) return;
+        const parentGear = state.gear.find(g => g.id === item.gearId);
+        if (!parentGear || !Array.isArray(parentGear.dependencies)) return;
+
+        const parentQty = item.quantity || 1;
+        parentGear.dependencies.forEach(dep => {
+          const depGear = state.gear.find(g => g.id === dep.gearId);
+          if (!depGear) return;
+
+          if (!requiredMap.has(dep.gearId)) {
+            requiredMap.set(dep.gearId, { rawNeeded: 0, parents: new Set() });
+          }
+          const entry = requiredMap.get(dep.gearId);
+          entry.rawNeeded += dep.quantity * parentQty;
+          entry.parents.add(parentGear.name);
+        });
+      });
+
+      const missing = [];
+      requiredMap.forEach((info, depGearId) => {
+        const depGear = state.gear.find(g => g.id === depGearId);
+        if (!depGear) return;
+
+        const maxStock = depGear.quantity || 1;
+        const neededQty = Math.min(maxStock, info.rawNeeded);
+        const packedItem = shoot.items.find(i => i.gearId === depGearId && i.packed);
+        const currentPackedQty = packedItem ? (packedItem.quantity || 1) : 0;
+
+        if (currentPackedQty < neededQty) {
+          missing.push({
+            gearId: depGearId,
+            name: depGear.name,
+            parents: Array.from(info.parents),
+            neededQty: neededQty,
+            currentPackedQty: currentPackedQty,
+            maxStock: maxStock,
+            chosenQty: neededQty,
+            decision: null // 'accept' | 'ignore'
+          });
+        }
+      });
+
+      return missing;
+    }
+
+    function renderPackVerifyModal() {
+      const listEl = document.getElementById('pack-verify-items');
+      listEl.innerHTML = '';
+
+      packVerifyList.forEach((entry, idx) => {
+        const row = document.createElement('div');
+        row.className = 'modal-list-item'
+          + (entry.decision === 'accept' ? ' resolved-accept' : '')
+          + (entry.decision === 'ignore' ? ' resolved-ignore' : '');
+
+        const info = document.createElement('div');
+        info.style.flex = '1';
+        info.style.minWidth = '0';
+
+        const title = document.createElement('div');
+        title.style.fontWeight = '600';
+        title.textContent = `${entry.neededQty}× ${entry.name}`;
+
+        const sub = document.createElement('div');
+        sub.className = 'gear-sub';
+        const statusText = entry.currentPackedQty > 0 ? ` • aktuell ${entry.currentPackedQty}× gepackt` : '';
+        sub.textContent = `Für: ${entry.parents.join(', ')}${statusText}`;
+
+        info.appendChild(title);
+        info.appendChild(sub);
+        row.appendChild(info);
+
+        const controls = document.createElement('div');
+        controls.className = 'row';
+
+        // Bei akzeptiertem Mehrfach-Teil direkt -/+ Regler einblenden
+        if (entry.decision === 'accept' && entry.maxStock > 1) {
+          controls.appendChild(createQtyControl(
+            entry.chosenQty,
+            () => changePackVerifyQty(idx, -1),
+            () => changePackVerifyQty(idx, 1)
+          ));
+        }
+
+        const acceptBtn = document.createElement('button');
+        acceptBtn.type = 'button';
+        acceptBtn.className = 'btn-icon' + (entry.decision === 'accept' ? ' active-accept' : '');
+        acceptBtn.title = 'Nachgepackt';
+        acceptBtn.textContent = '✓';
+        acceptBtn.onclick = () => setPackVerifyDecision(idx, 'accept');
+
+        const ignoreBtn = document.createElement('button');
+        ignoreBtn.type = 'button';
+        ignoreBtn.className = 'btn-icon' + (entry.decision === 'ignore' ? ' active-ignore' : '');
+        ignoreBtn.title = 'Ignorieren';
+        ignoreBtn.textContent = '✕';
+        ignoreBtn.onclick = () => setPackVerifyDecision(idx, 'ignore');
+
+        controls.appendChild(acceptBtn);
+        controls.appendChild(ignoreBtn);
+        row.appendChild(controls);
+        listEl.appendChild(row);
+      });
+
+      const allResolved = packVerifyList.every(e => e.decision !== null);
+      document.getElementById('btn-confirm-pack-verify').disabled = !allResolved;
+    }
+
+    function setPackVerifyDecision(idx, decision) {
+      const entry = packVerifyList[idx];
+      if (!entry) return;
+      entry.decision = decision;
+      if (decision === 'accept') {
+        entry.chosenQty = entry.neededQty;
+      }
+      renderPackVerifyModal();
+    }
+
+    function changePackVerifyQty(idx, delta) {
+      const entry = packVerifyList[idx];
+      if (!entry) return;
+      entry.chosenQty = Math.min(entry.maxStock, Math.max(1, entry.chosenQty + delta));
+      renderPackVerifyModal();
+    }
+
+    function closePackVerifyModal() {
+      document.getElementById('pack-verify-modal').classList.remove('open');
+      packVerifyList = [];
+    }
+
+    function confirmPackVerifyModal() {
+      const shoot = getActiveShoot();
+      if (!shoot) return;
+
+      packVerifyList.forEach(entry => {
+        if (entry.decision === 'accept') {
+          const existing = shoot.items.find(i => i.gearId === entry.gearId);
+          if (existing) {
+            existing.packed = true;
+            existing.quantity = entry.chosenQty;
+          } else {
+            shoot.items.push({
+              gearId: entry.gearId,
+              quantity: entry.chosenQty,
+              packed: true,
+              returned: false
+            });
+          }
+        }
+      });
+
+      document.getElementById('pack-verify-modal').classList.remove('open');
+      packVerifyList = [];
       shoot.packLocked = true;
       shoot.mode = 'return';
       saveState();
@@ -1279,7 +1497,8 @@
       return state.shoots.find(s => s.id === state.activeShootId && !s.archived);
     }
 
-    function checkDependenciesForGear(gearId, parentQty, context) {
+    // Zubehörempfehlung ausschließlich beim Vorauswählen ("Vorgeplant")
+    function checkPlannedDependenciesForGear(gearId, parentQty) {
       const shoot = getActiveShoot();
       const parentGear = state.gear.find(g => g.id === gearId);
       if (!shoot || !parentGear || !Array.isArray(parentGear.dependencies) || parentGear.dependencies.length === 0) return;
@@ -1293,30 +1512,19 @@
         const neededQty = Math.min(maxStock, dep.quantity * parentQty);
         const existingItem = shoot.items.find(i => i.gearId === dep.gearId);
 
-        if (context === 'planned') {
-          if (!existingItem) {
-            suggestions.push({ gearId: dep.gearId, name: depGear.name, targetQty: neededQty, action: 'add' });
-          } else if ((existingItem.quantity || 1) < neededQty) {
-            suggestions.push({ gearId: dep.gearId, name: depGear.name, targetQty: neededQty, currentQty: existingItem.quantity || 1, action: 'increase' });
-          }
-        } else if (context === 'spontaneous') {
-          if (!existingItem || !existingItem.packed) {
-            suggestions.push({ gearId: dep.gearId, name: depGear.name, targetQty: neededQty, action: 'pack' });
-          } else if ((existingItem.quantity || 1) < neededQty) {
-            suggestions.push({ gearId: dep.gearId, name: depGear.name, targetQty: neededQty, currentQty: existingItem.quantity || 1, action: 'increase' });
-          }
+        if (!existingItem) {
+          suggestions.push({ gearId: dep.gearId, name: depGear.name, targetQty: neededQty, action: 'add' });
+        } else if ((existingItem.quantity || 1) < neededQty) {
+          suggestions.push({ gearId: dep.gearId, name: depGear.name, targetQty: neededQty, currentQty: existingItem.quantity || 1, action: 'increase' });
         }
       });
 
       if (suggestions.length === 0) return;
 
       pendingDepSuggestions = suggestions;
-      pendingDepContext = context;
 
       document.getElementById('dep-modal-title').textContent = `Zubehör für ${parentGear.name}?`;
-      document.getElementById('dep-modal-desc').textContent = context === 'planned'
-        ? 'Für dieses Teil ist Zubehör hinterlegt. Direkt mit auf die Packliste setzen?'
-        : 'Für dieses Teil ist Zubehör hinterlegt. Direkt mit einpacken?';
+      document.getElementById('dep-modal-desc').textContent = 'Für dieses Teil ist Zubehör hinterlegt. Direkt mit auf die Packliste setzen?';
 
       const listEl = document.getElementById('dep-modal-items');
       listEl.innerHTML = '';
@@ -1347,19 +1555,10 @@
         if (shoot) {
           pendingDepSuggestions.forEach(s => {
             const existing = shoot.items.find(i => i.gearId === s.gearId);
-            if (pendingDepContext === 'planned') {
-              if (existing) {
-                existing.quantity = s.targetQty;
-              } else {
-                shoot.items.push({ gearId: s.gearId, quantity: s.targetQty, packed: false, returned: false });
-              }
+            if (existing) {
+              existing.quantity = s.targetQty;
             } else {
-              if (existing) {
-                existing.packed = true;
-                existing.quantity = s.targetQty;
-              } else {
-                shoot.items.push({ gearId: s.gearId, quantity: s.targetQty, packed: true, returned: false });
-              }
+              shoot.items.push({ gearId: s.gearId, quantity: s.targetQty, packed: false, returned: false });
             }
           });
           saveState();
@@ -1374,7 +1573,6 @@
     function toggleCheckItem(gearId) {
       const shoot = getActiveShoot();
       if (!shoot) return;
-      // Wenn Packliste gesperrt ist und wir auf dem Packliste-Reiter sind: kein Umschalten erlauben
       if (shoot.packLocked && shoot.mode === 'pack') return;
 
       const item = shoot.items.find(i => i.gearId === gearId);
@@ -1384,8 +1582,6 @@
         item.packed = !item.packed;
         if (!item.packed) {
           item.returned = false;
-        } else if (shoot.packType === 'spontaneous') {
-          checkDependenciesForGear(gearId, item.quantity || 1, 'spontaneous');
         }
       } else {
         item.returned = !item.returned;
@@ -1408,13 +1604,12 @@
       item.quantity = newQty;
 
       saveState();
-      if (document.getElementById('gear-selector-card').style.display === 'block') {
+      const isInSelector = document.getElementById('gear-selector-card').style.display === 'block';
+      if (isInSelector) {
         renderSelectorList();
-      }
-
-      if (newQty > oldQty) {
-        const context = document.getElementById('gear-selector-card').style.display === 'block' ? 'planned' : 'spontaneous';
-        checkDependenciesForGear(gearId, newQty, context);
+        if (newQty > oldQty) {
+          checkPlannedDependenciesForGear(gearId, newQty);
+        }
       }
     }
 
@@ -1441,7 +1636,7 @@
         shoot.items.push({ gearId: gearId, quantity: 1, packed: false, returned: false });
         saveState();
         renderSelectorList();
-        checkDependenciesForGear(gearId, 1, 'planned');
+        checkPlannedDependenciesForGear(gearId, 1);
       }
     }
 
@@ -1492,7 +1687,6 @@
       document.getElementById('btn-select-gear').style.display = (!isSpontaneous && !isLocked) ? 'inline-flex' : 'none';
       document.getElementById('btn-unlock-pack').style.display = isLocked ? 'inline-flex' : 'none';
 
-      // Reiter-Umschalter nur anzeigen, wenn Packliste fertig/gesperrt ist
       const tabsEl = document.getElementById('locked-phase-tabs');
       tabsEl.style.display = isLocked ? 'grid' : 'none';
       if (isLocked) {
@@ -1503,10 +1697,6 @@
       document.getElementById('pack-finish-wrapper').style.display = !isLocked ? 'block' : 'none';
       document.getElementById('shoot-archive-wrapper').style.display = (isLocked && !isPackView) ? 'block' : 'none';
 
-      // Relevante Items bestimmen:
-      // - Im Rückcheck: nur eingepackte Teile
-      // - In der gesperrten Packliste im Packmodus: nur eingepackte Teile (zur Kontrolle)
-      // - Beim offenen Packen: alle Items der Liste
       const relevantItems = (!isPackView || (isLocked && isSpontaneous))
         ? shoot.items.filter(i => i.packed)
         : shoot.items;
@@ -1674,7 +1864,6 @@
     }
 
     function renderShootsList() {
-      // 1. Workflow-Dropdown
       renderDropdown(document.getElementById('dd-workflow'), {
         id: 'dd-workflow',
         options: [
@@ -1689,7 +1878,6 @@
         }
       });
 
-      // 2. Vorlagen-Dropdown (nur gespeicherte Vorlagen)
       const tplOptions = [
         { value: '', label: 'Leer starten (selbst wählen)', deletable: false },
         ...state.templates.map(t => ({
@@ -1709,7 +1897,6 @@
         onDelete: (val) => deleteTemplate(val)
       });
 
-      // 3. Laufende & geplante Drehs
       const activeShoots = state.shoots.filter(s => !s.archived);
       const archivedShoots = state.shoots.filter(s => s.archived);
 
@@ -1725,7 +1912,6 @@
         activeShoots.forEach(s => listEl.appendChild(createShootCard(s)));
       }
 
-      // 4. Einklappbares Archiv unten
       const archBtn = document.getElementById('btn-toggle-archive');
       const archEl = document.getElementById('archive-list');
       archBtn.textContent = `Archiv (${archivedShoots.length}) ${archiveExpanded ? '▲' : '▼'}`;
@@ -1795,7 +1981,6 @@
     }
 
     function renderInventory() {
-      // Kategorie-Dropdown beim Neuanlegen
       renderDropdown(document.getElementById('dd-new-gear-cat'), {
         id: 'dd-new-gear-cat',
         options: CATEGORIES.map(c => ({ value: c, label: c })),
@@ -1866,7 +2051,6 @@
             const details = document.createElement('div');
             details.className = 'inv-details';
 
-            // 1. Aktionsleiste: Anzahl (-/+), Bearbeiten (Stift), Entfernen (X)
             const actionBar = document.createElement('div');
             actionBar.className = 'inv-action-bar';
 
@@ -1899,7 +2083,6 @@
             actionBar.appendChild(rightBtns);
             details.appendChild(actionBar);
 
-            // 2. Inline-Bearbeitungsformular
             if (editingGearId === g.id) {
               const editBox = document.createElement('div');
               editBox.style.marginBottom = '12px';
@@ -1946,7 +2129,6 @@
               details.appendChild(editBox);
             }
 
-            // 3. Verknüpftes Zubehör
             const depTitle = document.createElement('div');
             depTitle.style.fontSize = '0.8rem';
             depTitle.style.fontWeight = '600';
