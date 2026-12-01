@@ -200,6 +200,11 @@
       color: var(--text);
     }
 
+    .btn-danger-solid {
+      background: var(--red);
+      color: #ffffff;
+    }
+
     .btn-sm {
       padding: 6px 10px;
       font-size: 0.8rem;
@@ -843,6 +848,15 @@
     </div>
   </div>
 
+  <!-- MODAL 4: UNIVERSELLER IN-APP DIALOG (ERSETZT CHROME ALERT / CONFIRM) -->
+  <div id="app-dialog-modal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:380px;">
+      <h2 id="app-dialog-title" style="margin-bottom:8px;">Hinweis</h2>
+      <p id="app-dialog-message" style="font-size:0.9rem; color:var(--muted); margin:0 0 16px 0;"></p>
+      <div id="app-dialog-buttons" class="row"></div>
+    </div>
+  </div>
+
   <nav>
     <button id="tab-shoot" class="active" onclick="switchTab('shoot')">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
@@ -981,6 +995,62 @@
       renderAll();
     }
 
+    // --- ZENTRALE IN-APP DIALOG KOMPONENTE (DRY) ---
+    function showAppDialog({
+      title = 'Hinweis',
+      message = '',
+      confirmText = 'OK',
+      cancelText = null,
+      danger = false,
+      onConfirm = null
+    }) {
+      const modal = document.getElementById('app-dialog-modal');
+      const titleEl = document.getElementById('app-dialog-title');
+      const msgEl = document.getElementById('app-dialog-message');
+      const btnWrap = document.getElementById('app-dialog-buttons');
+
+      titleEl.textContent = title;
+      msgEl.textContent = message;
+      btnWrap.innerHTML = '';
+
+      const close = () => {
+        modal.classList.remove('open');
+        modal.onclick = null;
+      };
+
+      if (cancelText) {
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn btn-secondary';
+        cancelBtn.textContent = cancelText;
+        cancelBtn.onclick = close;
+        btnWrap.appendChild(cancelBtn);
+
+        modal.onclick = (e) => {
+          if (e.target === modal) close();
+        };
+      } else {
+        modal.onclick = (e) => {
+          if (e.target === modal) {
+            close();
+            if (onConfirm) onConfirm();
+          }
+        };
+      }
+
+      const okBtn = document.createElement('button');
+      okBtn.type = 'button';
+      okBtn.className = 'btn ' + (danger ? 'btn-danger-solid' : 'btn-primary');
+      okBtn.textContent = confirmText;
+      okBtn.onclick = () => {
+        close();
+        if (onConfirm) onConfirm();
+      };
+      btnWrap.appendChild(okBtn);
+
+      modal.classList.add('open');
+    }
+
     // --- ZENTRALE UI-KOMPONENTEN (DRY) ---
     document.addEventListener('click', (e) => {
       if (openDropdownId && !e.target.closest('.custom-select')) {
@@ -1084,7 +1154,6 @@
       return wrap;
     }
 
-    // EINE gemeinsame Eingabekarte für: Meine Technik, Packmodus (Miete) & Vorgeplant (Miete)
     function renderGearInputCard(container, { formKey, title, placeholder, embedded = false, onSubmit }) {
       if (!container) return;
       container.innerHTML = '';
@@ -1165,7 +1234,6 @@
       container.appendChild(card);
     }
 
-    // EINE gemeinsame Zeilen-Komponente für Checklisten & Auswahl-Ansicht
     function renderGearRow({
       name,
       checked,
@@ -1331,25 +1399,34 @@
     }
 
     function deleteGear(gearId) {
-      if (!confirm('Dieses Teil wirklich aus deiner Technik löschen?')) return;
-      state.gear = state.gear.filter(g => g.id !== gearId);
-      state.gear.forEach(g => {
-        if (Array.isArray(g.dependencies)) {
-          g.dependencies = g.dependencies.filter(d => d.gearId !== gearId);
+      const target = state.gear.find(g => g.id === gearId);
+      showAppDialog({
+        title: 'Technik löschen',
+        message: `Möchtest du „${target ? target.name : 'dieses Teil'}“ wirklich dauerhaft aus deinem Bestand entfernen?`,
+        cancelText: 'Abbrechen',
+        confirmText: 'Löschen',
+        danger: true,
+        onConfirm: () => {
+          state.gear = state.gear.filter(g => g.id !== gearId);
+          state.gear.forEach(g => {
+            if (Array.isArray(g.dependencies)) {
+              g.dependencies = g.dependencies.filter(d => d.gearId !== gearId);
+            }
+          });
+          state.shoots.forEach(s => {
+            s.items = s.items.filter(i => i.gearId !== gearId);
+            s.items.forEach(i => {
+              if (i.bagId === gearId) i.bagId = null;
+            });
+          });
+          state.templates.forEach(t => {
+            t.items = t.items.filter(i => i.gearId !== gearId);
+          });
+          if (expandedGearId === gearId) expandedGearId = null;
+          if (editingGearId === gearId) editingGearId = null;
+          saveState();
         }
       });
-      state.shoots.forEach(s => {
-        s.items = s.items.filter(i => i.gearId !== gearId);
-        s.items.forEach(i => {
-          if (i.bagId === gearId) i.bagId = null;
-        });
-      });
-      state.templates.forEach(t => {
-        t.items = t.items.filter(i => i.gearId !== gearId);
-      });
-      if (expandedGearId === gearId) expandedGearId = null;
-      if (editingGearId === gearId) editingGearId = null;
-      saveState();
     }
 
     function toggleExpandGear(gearId) {
@@ -1442,7 +1519,10 @@
       const shoot = getActiveShoot();
       const ownItems = shoot ? shoot.items.filter(i => !i.isRental) : [];
       if (!shoot || ownItems.length === 0) {
-        alert('Bitte wähle zuerst mindestens ein eigenes Teil aus.');
+        showAppDialog({
+          title: 'Auswahl leer',
+          message: 'Bitte wähle zuerst mindestens ein eigenes Teil aus.'
+        });
         return;
       }
       const input = document.getElementById('tpl-name-input');
@@ -1596,13 +1676,22 @@
     }
 
     function deleteShoot(shootId) {
-      if (!confirm('Diesen Dreh wirklich löschen?')) return;
-      state.shoots = state.shoots.filter(s => s.id !== shootId);
-      if (state.activeShootId === shootId) {
-        const next = getSortedPlannedShoots()[0];
-        state.activeShootId = next ? next.id : null;
-      }
-      saveState();
+      const target = state.shoots.find(s => s.id === shootId);
+      showAppDialog({
+        title: 'Drehtag löschen',
+        message: `Möchtest du „${target ? target.name : 'diesen Dreh'}“ wirklich löschen?`,
+        cancelText: 'Abbrechen',
+        confirmText: 'Löschen',
+        danger: true,
+        onConfirm: () => {
+          state.shoots = state.shoots.filter(s => s.id !== shootId);
+          if (state.activeShootId === shootId) {
+            const next = getSortedPlannedShoots()[0];
+            state.activeShootId = next ? next.id : null;
+          }
+          saveState();
+        }
+      });
     }
 
     function finishPacking() {
@@ -1610,7 +1699,10 @@
       if (!shoot) return;
       const packedCount = shoot.items.filter(i => i.packed).length;
       if (packedCount === 0) {
-        alert('Bitte hake zuerst mindestens ein Teil als eingepackt ab.');
+        showAppDialog({
+          title: 'Noch nichts gepackt',
+          message: 'Bitte hake zuerst mindestens ein Teil als eingepackt ab.'
+        });
         return;
       }
 
@@ -2495,7 +2587,6 @@
     }
 
     function renderInventory() {
-      // Einheitliche Eingabekarte für Stamm-Inventar
       renderGearInputCard(document.getElementById('inventory-input-box'), {
         formKey: 'inventory',
         title: 'Neue Technik registrieren',
@@ -2816,12 +2907,21 @@
             if (!Array.isArray(imported.templates)) imported.templates = [];
             state = imported;
             saveState();
-            alert('Backup erfolgreich wiederhergestellt!');
+            showAppDialog({
+              title: 'Backup geladen',
+              message: 'Deine Technik und Drehtage wurden erfolgreich wiederhergestellt.'
+            });
           } else {
-            alert('Ungültige Backup-Datei.');
+            showAppDialog({
+              title: 'Ungültige Datei',
+              message: 'Diese Backup-Datei enthält keine gültigen GearCheck-Daten.'
+            });
           }
         } catch (err) {
-          alert('Fehler beim Lesen der Datei.');
+          showAppDialog({
+            title: 'Fehler',
+            message: 'Die ausgewählte Datei konnte nicht gelesen werden.'
+          });
         }
       };
       reader.readAsText(file);
