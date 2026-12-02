@@ -6,6 +6,8 @@
   <meta name="theme-color" content="#111827" />
   <title>GearCheck – Dreh-Packliste</title>
   <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23111827'/%3E%3Crect x='24' y='24' width='464' height='464' rx='92' fill='none' stroke='%23334155' stroke-width='12'/%3E%3Cpath d='M116 184h44l24-36h144l24 36h44a32 32 0 0 1 32 32v144a32 32 0 0 1-32 32H116a32 32 0 0 1-32-32V216a32 32 0 0 1 32-32z' fill='none' stroke='%2338bdf8' stroke-width='26' stroke-linejoin='round'/%3E%3Ccircle cx='256' cy='282' r='62' fill='none' stroke='%2338bdf8' stroke-width='26'/%3E%3Ccircle cx='366' cy='228' r='12' fill='%2338bdf8'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23111827'/%3E%3Crect x='24' y='24' width='464' height='464' rx='92' fill='none' stroke='%23334155' stroke-width='12'/%3E%3Cpath d='M116 184h44l24-36h144l24 36h44a32 32 0 0 1 32 32v144a32 32 0 0 1-32 32H116a32 32 0 0 1-32-32V216a32 32 0 0 1 32-32z' fill='none' stroke='%2338bdf8' stroke-width='26' stroke-linejoin='round'/%3E%3Ccircle cx='256' cy='282' r='62' fill='none' stroke='%2338bdf8' stroke-width='26'/%3E%3Ccircle cx='366' cy='228' r='12' fill='%2338bdf8'/%3E%3C/svg%3E" />
   <style>
     :root {
       --bg: #0f172a;
@@ -932,7 +934,8 @@
     const STORAGE_KEY = 'gearcheck_data_v1';
     const BAG_CATEGORY = 'Taschen & Koffer';
     const CATEGORIES = [
-      'Kamera & Rigs',
+      'Kameras',
+      'Rigging',
       'Objektive & Filter',
       'Akkus & Strom',
       'Speicher & Daten',
@@ -941,6 +944,11 @@
       'Kabel & Kleinkram',
       BAG_CATEGORY
     ];
+
+    function migrateCategoryName(cat) {
+      if (cat === 'Kamera & Rigs') return 'Kameras';
+      return cat;
+    }
 
     let state = loadState();
 
@@ -976,6 +984,9 @@
     let packVerifyMode = 'spontaneous'; // 'spontaneous' | 'planned'
 
     function normalizeShootItem(i) {
+      if (i.isRental && i.category) {
+        i.category = migrateCategoryName(i.category);
+      }
       const qty = Math.max(1, i.quantity || 1);
       if (typeof i.packedQty !== 'number') {
         i.packedQty = i.packed ? qty : 0;
@@ -991,33 +1002,38 @@
       i.quantity = qty;
     }
 
+    function migrateStateData(data) {
+      if (!Array.isArray(data.templates)) data.templates = [];
+      if (Array.isArray(data.gear)) {
+        data.gear.forEach(g => {
+          g.category = migrateCategoryName(g.category);
+          if (!g.quantity || g.quantity < 1) g.quantity = 1;
+          if (!Array.isArray(g.dependencies)) g.dependencies = [];
+        });
+      }
+      if (Array.isArray(data.shoots)) {
+        data.shoots.forEach(s => {
+          if (typeof s.packLocked !== 'boolean') {
+            s.packLocked = (s.mode === 'return');
+          }
+          if (Array.isArray(s.items)) {
+            s.items.forEach(normalizeShootItem);
+          }
+        });
+      }
+      return data;
+    }
+
     function loadState() {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         try {
           const parsed = JSON.parse(raw);
-          if (!Array.isArray(parsed.templates)) parsed.templates = [];
-          if (Array.isArray(parsed.gear)) {
-            parsed.gear.forEach(g => {
-              if (!g.quantity || g.quantity < 1) g.quantity = 1;
-              if (!Array.isArray(g.dependencies)) g.dependencies = [];
-            });
-          }
-          if (Array.isArray(parsed.shoots)) {
-            parsed.shoots.forEach(s => {
-              if (typeof s.packLocked !== 'boolean') {
-                s.packLocked = (s.mode === 'return');
-              }
-              if (Array.isArray(s.items)) {
-                s.items.forEach(normalizeShootItem);
-              }
-            });
-          }
-          return parsed;
+          return migrateStateData(parsed);
         } catch (e) {}
       }
       const initialGear = [
-        { id: 'g1', name: 'Blackmagic Pocket 6K', category: 'Kamera & Rigs', quantity: 1, dependencies: [] },
+        { id: 'g1', name: 'Blackmagic Pocket 6K', category: 'Kameras', quantity: 1, dependencies: [] },
         { id: 'g2', name: 'Sigma 18-35mm f/1.8', category: 'Objektive & Filter', quantity: 1, dependencies: [] },
         { id: 'g3', name: 'V-Mount Akku', category: 'Akkus & Strom', quantity: 2, dependencies: [] },
         { id: 'g4', name: 'Samsung T5/T7 SSD', category: 'Speicher & Daten', quantity: 2, dependencies: [] }
@@ -1759,7 +1775,7 @@
           if (i.isRental) {
             base.isRental = true;
             base.name = i.name;
-            base.category = i.category;
+            base.category = migrateCategoryName(i.category);
           }
           return base;
         });
@@ -2422,6 +2438,18 @@
       return groups;
     }
 
+    function getOrderedCategoryKeys(grouped) {
+      const keys = Object.keys(grouped);
+      return keys.sort((a, b) => {
+        const idxA = CATEGORIES.indexOf(a);
+        const idxB = CATEGORIES.indexOf(b);
+        if (idxA === -1 && idxB === -1) return a.localeCompare(b);
+        if (idxA === -1) return 1;
+        if (idxB === -1) return -1;
+        return idxA - idxB;
+      });
+    }
+
     function isItemCompletedInCurrentMode(item, shoot) {
       const total = item.selectedQty || item.quantity || 1;
       if (shoot.mode === 'pack') {
@@ -2640,7 +2668,7 @@
       }
 
       const grouped = groupByCategory(enriched);
-      Object.keys(grouped).forEach(cat => {
+      getOrderedCategoryKeys(grouped).forEach(cat => {
         const h3 = document.createElement('h3');
         h3.textContent = cat;
         listEl.appendChild(h3);
@@ -2650,7 +2678,6 @@
           const isReadOnly = isLocked && isPackView;
           const badges = [];
 
-          // Multi-Stück Fortschritts-Logik (ab 2 Stück im Vorgeplant-Packmodus oder im Rückcheck)
           const useMultiCounter = totalQty > 1 && (!isPackView || !isSpontaneous);
           const currentCount = isPackView ? item.packedQty : item.returnedQty;
           const isComplete = useMultiCounter
@@ -2675,10 +2702,6 @@
             ? `Bestand: ${item.stockQty}`
             : '';
 
-          // Mengenregler (- / +) Logik:
-          // 1) Packmodus (offen): bei abgehakten Teilen mit Bestand > 1 oder Miete
-          // 2) Vorgeplant (offen): bei allen Teilen mit Bestand > 1 oder Miete (um geplante Menge direkt anzupassen)
-          // 3) Rückcheck: bei Teilen mit >= 2 Stück (um rückgecheckte Stückzahl fein zu korrigieren)
           let showQty = false;
           let qtyDisplayVal = totalQty;
           if (!isLocked && isPackView) {
@@ -2692,7 +2715,6 @@
             qtyDisplayVal = currentCount;
           }
 
-          // Löschen-Button (X): im Vorgeplant-Packmodus (offen) für ALLE Teile, im Packmodus für Miete
           const canDeleteRow = !isLocked && isPackView && (!isSpontaneous || item.isRental);
 
           listEl.appendChild(renderGearRow({
@@ -2738,7 +2760,7 @@
 
       const grouped = groupByCategory(state.gear);
 
-      Object.keys(grouped).forEach(cat => {
+      getOrderedCategoryKeys(grouped).forEach(cat => {
         const h3 = document.createElement('h3');
         h3.textContent = cat;
         container.appendChild(h3);
@@ -2942,7 +2964,7 @@
 
       const grouped = groupByCategory(state.gear);
 
-      Object.keys(grouped).forEach(cat => {
+      getOrderedCategoryKeys(grouped).forEach(cat => {
         const h3 = document.createElement('h3');
         h3.textContent = cat;
         listEl.appendChild(h3);
@@ -3238,13 +3260,7 @@
         try {
           const imported = JSON.parse(e.target.result);
           if (Array.isArray(imported.gear) && Array.isArray(imported.shoots)) {
-            if (!Array.isArray(imported.templates)) imported.templates = [];
-            if (Array.isArray(imported.shoots)) {
-              imported.shoots.forEach(s => {
-                if (Array.isArray(s.items)) s.items.forEach(normalizeShootItem);
-              });
-            }
-            state = imported;
+            state = migrateStateData(imported);
             saveState();
             showAppDialog({
               title: 'Backup geladen',
